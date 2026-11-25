@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Link, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
 import {
+  AlertTriangle,
   Building2,
   FileCheck2,
   FileSpreadsheet,
@@ -255,6 +256,31 @@ export function Layout({
           <div className="ml-auto flex items-center gap-2">{actions}</div>
         )}
       </header>
+
+      {subscription?.is_pro_active &&
+        subscription.days_remaining !== null &&
+        subscription.days_remaining <= 7 && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 border-b border-warn/30 bg-warn/15 px-4 py-2 text-xs text-fg print:hidden"
+          >
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-warn" />
+              <span>
+                <strong>1-Week Subscription Reminder:</strong> Only{" "}
+                <strong>{subscription.days_remaining} day(s)</strong> left
+                before your FSAssist Pro access expires on{" "}
+                <strong>{subscription.expires_at}</strong>.
+              </span>
+            </div>
+            <Link
+              to="/subscription"
+              className="shrink-0 rounded-md bg-warn px-2.5 py-1 text-[11px] font-semibold text-white hover:opacity-95"
+            >
+              Renew Subscription
+            </Link>
+          </div>
+        )}
 
       <main className="flex-1 overflow-y-auto p-5">
         <div className="mx-auto max-w-6xl space-y-5">{children}</div>

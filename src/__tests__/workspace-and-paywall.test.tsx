@@ -65,10 +65,14 @@ describe("Unified Command Workspace & 1-Month Renewal Radar", () => {
       expect(screen.getByText(/Station Installation ID/i)).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByText(/Activate 30-Day Pro Trial/i));
+    fireEvent.click(screen.getByText(/Activate 30-Day Free Trial/i));
     await waitFor(() => {
+      expect(
+        screen.getByText(/30-day free trial is now activated/i)
+      ).toBeInTheDocument();
       expect(screen.getAllByText(/PRO ACTIVE/i).length).toBeGreaterThan(0);
     });
+    fireEvent.click(screen.getByText(/Start Using FSAssist/i));
 
     // Navigate to Auto-Texting page and dispatch due 1-month reminders
     fireEvent.click(screen.getByLabelText(/Open navigation menu/i));

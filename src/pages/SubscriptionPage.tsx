@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, Copy, KeyRound, Lock, ShieldCheck, Sparkles } from "lucide-react";
-import { Badge, Button, Card, Input, useToast } from "../components/ui";
+import { Badge, Button, Card, Input, Modal, useToast } from "../components/ui";
 import {
   activateDemoProLicense,
   activateLicenseKey,
@@ -13,9 +13,8 @@ export function SubscriptionPage() {
   const { pushToast } = useToast();
   const [status, setStatus] = useState<SubscriptionStatus | null>(null);
   const [licenseInput, setLicenseInput] = useState("");
-  const [stationNameInput, setStationNameInput] = useState(
-    "BFP Central Fire Station"
-  );
+  const [stationNameInput] = useState("BFP Central Fire Station");
+  const [trialPopupExpiry, setTrialPopupExpiry] = useState<string | null>(null);
 
   const loadStatus = async () => {
     const s = await getSubscriptionStatus();
@@ -43,9 +42,10 @@ export function SubscriptionPage() {
     try {
       const updated = await activateDemoProLicense(stationNameInput);
       setStatus(updated);
+      setTrialPopupExpiry(updated.expires_at || "30 days from today");
       pushToast(
         "success",
-        `Activated 30-Day Pro Trial for ${updated.station_name}!`
+        `30-day free trial activated until ${updated.expires_at}.`
       );
     } catch (err) {
       pushToast("error", (err as Error).message);
@@ -131,7 +131,7 @@ export function SubscriptionPage() {
                 onClick={handleActivateTrial}
               >
                 <Sparkles className="h-3.5 w-3.5 text-warn" />
-                <span>Activate 30-Day Pro Trial</span>
+                <span>Activate 30-Day Free Trial</span>
               </Button>
             </div>
           </form>
@@ -198,6 +198,41 @@ export function SubscriptionPage() {
           </div>
         </Card>
       </div>
+
+      <Modal
+        open={Boolean(trialPopupExpiry)}
+        onClose={() => setTrialPopupExpiry(null)}
+        windowTitle="30-Day Free Trial"
+        title="Congratulations!"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="flex items-start gap-2.5 rounded-xl border border-success/30 bg-success/10 p-3.5 text-fg">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" />
+            <div>
+              <p className="text-sm font-semibold text-fg">
+                Congratulations! Your 30-day free trial is now activated.
+              </p>
+              <p className="mt-1 text-muted">
+                Expiry will be on{" "}
+                <span className="font-semibold text-fg">
+                  {trialPopupExpiry}
+                </span>
+                . FSAssist will automatically remind you when there is 1 week
+                left before expiration.
+              </p>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => setTrialPopupExpiry(null)}
+            >
+              Start Using FSAssist
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
