@@ -193,7 +193,7 @@ describe("Unified Command Workspace & 1-Month Renewal Radar", () => {
       expect(
         screen.getAllByText(/Mercantile|Storage|Business/i).length
       ).toBeGreaterThan(0);
-      expect(screen.getAllByText(/Staff Note/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Remarks/i).length).toBeGreaterThan(0);
       expect(
         screen.getByText(/Renewal & Inspection History/i)
       ).toBeInTheDocument();

@@ -63,7 +63,7 @@ export function ClientModal({
       occupancy_type: "Business",
       certificate_type: defaultCertificateType,
       io_date_issued: "",
-      notice_of_fsi: "Passed",
+      notice_of_fsi: "Compliant",
       inspection_team: "",
       fsic_number: "",
       fsic_date_issued: "",
@@ -85,7 +85,7 @@ export function ClientModal({
         certificate_type:
           initialRecord?.certificate_type || defaultCertificateType,
         io_date_issued: initialRecord?.io_date_issued || "",
-        notice_of_fsi: initialRecord?.notice_of_fsi || "Passed",
+        notice_of_fsi: initialRecord?.notice_of_fsi || "Compliant",
         inspection_team: initialRecord?.inspection_team || "",
         fsic_number: initialRecord?.fsic_number || "",
         fsic_date_issued: initialRecord?.fsic_date_issued || "",
@@ -138,7 +138,10 @@ export function ClientModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={initialRecord ? "Edit Client & FSIC Record" : "New Client Record"}
+      windowTitle={
+        initialRecord ? "Edit Client & FSIC Record" : "New Client Record"
+      }
+      title={initialRecord ? initialRecord.business_name : "Create Record"}
       description="All records are saved locally on this station PC."
       dirty={isDirty}
       maxWidthClass="w-[min(700px,95vw)]"
@@ -247,13 +250,9 @@ export function ClientModal({
               Notice of FSI
             </label>
             <Select {...register("notice_of_fsi")}>
-              <option value="Passed">Passed</option>
-              <option value="Comply-FSI">Comply-FSI</option>
+              <option value="Compliant">Compliant</option>
+              <option value="Pending">Pending</option>
               <option value="Notice to Comply">Notice to Comply</option>
-              <option value="Notice to Correct Violation">
-                Notice to Correct Violation
-              </option>
-              <option value="Pending Inspection">Pending Inspection</option>
             </Select>
           </div>
           <div>
@@ -290,11 +289,11 @@ export function ClientModal({
 
         <div>
           <label className="mb-1 block text-xs font-semibold text-fg">
-            Staff Note
+            Remarks
           </label>
           <Textarea
             rows={2}
-            placeholder="Station staff notes, observations, or follow-up instructions..."
+            placeholder="Station remarks, observations, or follow-up instructions..."
             {...register("notes")}
           />
         </div>

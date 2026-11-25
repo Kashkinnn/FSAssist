@@ -26,7 +26,7 @@ export function RenewModal({
   } = useForm<RenewClientInput>({
     defaultValues: {
       io_date_issued: todayStr,
-      notice_of_fsi: "Passed",
+      notice_of_fsi: "Compliant",
       inspection_team: "",
       fsic_number: "",
       fsic_date_issued: todayStr,
@@ -38,7 +38,7 @@ export function RenewModal({
     if (open && client) {
       reset({
         io_date_issued: todayStr,
-        notice_of_fsi: "Passed",
+        notice_of_fsi: "Compliant",
         inspection_team: client.inspection_team || "",
         fsic_number: "",
         fsic_date_issued: todayStr,
@@ -66,7 +66,8 @@ export function RenewModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={`Renew FSIC — ${client.business_name}`}
+      windowTitle="Renew FSIC"
+      title={client.business_name}
       description={`Current FSIC (${client.fsic_number || "N/A"}) will be archived to Renewal History and reminder status will reset for the new cycle.`}
       dirty={isDirty}
     >
@@ -87,8 +88,8 @@ export function RenewModal({
               Notice of FSI *
             </label>
             <Select {...register("notice_of_fsi")}>
-              <option value="Passed">Passed</option>
-              <option value="Comply-FSI">Comply-FSI</option>
+              <option value="Compliant">Compliant</option>
+              <option value="Pending">Pending</option>
               <option value="Notice to Comply">Notice to Comply</option>
             </Select>
           </div>

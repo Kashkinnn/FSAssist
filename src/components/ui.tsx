@@ -212,6 +212,7 @@ export function Modal({
   open,
   onClose,
   title,
+  windowTitle,
   description,
   dirty = false,
   maxWidthClass = "w-[min(560px,94vw)]",
@@ -220,6 +221,7 @@ export function Modal({
   open: boolean;
   onClose: () => void;
   title: string;
+  windowTitle?: string;
   description?: string;
   dirty?: boolean;
   maxWidthClass?: string;
@@ -253,6 +255,11 @@ export function Modal({
           >
             <div className="flex items-start justify-between gap-4 border-b border-border pb-3">
               <div>
+                {windowTitle && (
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    {windowTitle}
+                  </div>
+                )}
                 <Dialog.Title className="font-display text-base font-semibold text-fg">
                   {title}
                 </Dialog.Title>

@@ -26,7 +26,8 @@ export function HistoryModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={`Inspection & Renewal History — ${client.business_name}`}
+      windowTitle="Inspection & Renewal History"
+      title={client.business_name}
       description={`Owner: ${client.owner_name} • ID: ${client.id_number}`}
       maxWidthClass="w-[min(640px,95vw)]"
     >

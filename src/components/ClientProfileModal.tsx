@@ -90,7 +90,7 @@ export function ClientProfileModal({
         expiration_date: client.expiration_date,
         notes: staffNote,
       });
-      pushToast("success", "Saved staff note to client profile.");
+      pushToast("success", "Saved remarks to client profile.");
       await onClientUpdated();
     } catch (err) {
       pushToast("error", (err as Error).message);
@@ -103,7 +103,8 @@ export function ClientProfileModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={`Client & Business Profile — ${client.business_name}`}
+      windowTitle="Client & Business Profile"
+      title={client.business_name}
       description={`Record ${client.record_number} • ID ${client.id_number} • ${certLabel}`}
       maxWidthClass="w-[min(760px,95vw)]"
     >
@@ -275,15 +276,15 @@ export function ClientProfileModal({
           </div>
         </div>
 
-        {/* Staff Note Section */}
+        {/* Remarks Section */}
         <div className="space-y-2 rounded-xl border border-border bg-surface p-3.5">
           <div className="flex items-center justify-between">
             <label
-              htmlFor="profile-staff-note"
+              htmlFor="profile-remarks"
               className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-muted"
             >
               <StickyNote className="h-3.5 w-3.5 text-accent" />
-              <span>Staff Note</span>
+              <span>Remarks</span>
             </label>
             <Button
               size="sm"
@@ -292,16 +293,16 @@ export function ClientProfileModal({
               onClick={handleSaveStaffNote}
             >
               <Save className="h-3.5 w-3.5" />
-              <span>Save Staff Note</span>
+              <span>Save Remarks</span>
               {!isProActive && <Lock className="h-3 w-3" />}
             </Button>
           </div>
           <Textarea
-            id="profile-staff-note"
+            id="profile-remarks"
             rows={2}
             value={staffNote}
             onChange={(e) => setStaffNote(e.target.value)}
-            placeholder="Add station staff remarks, inspection observations, or follow-up notes..."
+            placeholder="Add station remarks, inspection observations, or follow-up notes..."
           />
         </div>
 
