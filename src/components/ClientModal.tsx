@@ -1,0 +1,254 @@
+import React, { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Button, Input, Modal, Select, Textarea } from "./ui";
+import { ClientInput, ClientRecord } from "../types";
+import { computeExpirationDate } from "../lib/api";
+
+const clientSchema = z.object({
+  record_number: z.string().min(1, "Number is required"),
+  id_number: z.string().min(1, "ID Number is required"),
+  business_name: z.string().min(1, "Business Name is required"),
+  owner_name: z.string().min(1, "Owner/Representative Name is required"),
+  mobile_number: z.string(),
+  io_date_issued: z.string(),
+  notice_of_fsi: z.string(),
+  inspection_team: z.string(),
+  fsic_number: z.string(),
+  fsic_date_issued: z.string(),
+  expiration_date: z.string(),
+  notes: z.string(),
+});
+
+type ClientFormValues = z.infer<typeof clientSchema>;
+
+export function ClientModal({
+  open,
+  onClose,
+  initialRecord,
+  onSave,
+}: {
+  open: boolean;
+  onClose: () => void;
+  initialRecord?: ClientRecord | null;
+  onSave: (input: ClientInput) => Promise<void>;
+}) {
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    reset,
+    formState: { errors, isDirty, isSubmitting },
+  } = useForm<ClientFormValues>({
+    resolver: zodResolver(clientSchema),
+    defaultValues: {
+      record_number: "",
+      id_number: "",
+      business_name: "",
+      owner_name: "",
+      mobile_number: "",
+      io_date_issued: "",
+      notice_of_fsi: "Passed",
+      inspection_team: "",
+      fsic_number: "",
+      fsic_date_issued: "",
+      expiration_date: "",
+      notes: "",
+    },
+  });
+
+  useEffect(() => {
+    if (open) {
+      reset({
+        record_number: initialRecord?.record_number || "",
+        id_number: initialRecord?.id_number || "",
+        business_name: initialRecord?.business_name || "",
+        owner_name: initialRecord?.owner_name || "",
+        mobile_number: initialRecord?.mobile_number || "",
+        io_date_issued: initialRecord?.io_date_issued || "",
+        notice_of_fsi: initialRecord?.notice_of_fsi || "Passed",
+        inspection_team: initialRecord?.inspection_team || "",
+        fsic_number: initialRecord?.fsic_number || "",
+        fsic_date_issued: initialRecord?.fsic_date_issued || "",
+        expiration_date: initialRecord?.expiration_date || "",
+        notes: initialRecord?.notes || "",
+      });
+    }
+  }, [open, initialRecord, reset]);
+
+  const fsicDateIssued = watch("fsic_date_issued");
+
+  useEffect(() => {
+    if (fsicDateIssued) {
+      const autoExp = computeExpirationDate(fsicDateIssued);
+      if (autoExp) {
+        setValue("expiration_date", autoExp, { shouldDirty: false });
+      }
+    }
+  }, [fsicDateIssued, setValue]);
+
+  const onSubmit = async (values: ClientFormValues) => {
+    await onSave({
+      record_number: values.record_number,
+      id_number: values.id_number,
+      business_name: values.business_name,
+      owner_name: values.owner_name,
+      mobile_number: values.mobile_number,
+      io_date_issued: values.io_date_issued || null,
+      notice_of_fsi: values.notice_of_fsi,
+      inspection_team: values.inspection_team,
+      fsic_number: values.fsic_number,
+      fsic_date_issued: values.fsic_date_issued || null,
+      expiration_date: values.expiration_date || null,
+      notes: values.notes,
+    });
+    onClose();
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={initialRecord ? "Edit Client & FSIC Record" : "New Client Record"}
+      description="All records are saved locally on this station PC."
+      dirty={isDirty}
+      maxWidthClass="w-[min(680px,95vw)]"
+    >
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-fg">
+              Number *
+            </label>
+            <Input placeholder="#046" {...register("record_number")} />
+            {errors.record_number && (
+              <p className="mt-1 text-xs text-danger">
+                {errors.record_number.message}
+              </p>
+            )}
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-fg">
+              ID Number *
+            </label>
+            <Input placeholder="ID-2026-105" {...register("id_number")} />
+            {errors.id_number && (
+              <p className="mt-1 text-xs text-danger">
+                {errors.id_number.message}
+              </p>
+            )}
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-fg">
+              Mobile Number (for Auto-SMS)
+            </label>
+            <Input placeholder="09175550199" {...register("mobile_number")} />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-fg">
+              Business Name *
+            </label>
+            <Input
+              placeholder="Metro Hardware Corp."
+              {...register("business_name")}
+            />
+            {errors.business_name && (
+              <p className="mt-1 text-xs text-danger">
+                {errors.business_name.message}
+              </p>
+            )}
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-fg">
+              Name of Owner / Representative *
+            </label>
+            <Input placeholder="Roberto Lim" {...register("owner_name")} />
+            {errors.owner_name && (
+              <p className="mt-1 text-xs text-danger">
+                {errors.owner_name.message}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-fg">
+              IO Date Issued
+            </label>
+            <Input type="date" {...register("io_date_issued")} />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-fg">
+              Notice of FSI
+            </label>
+            <Select {...register("notice_of_fsi")}>
+              <option value="Passed">Passed</option>
+              <option value="Comply-FSI">Comply-FSI</option>
+              <option value="Notice to Comply">Notice to Comply</option>
+              <option value="Notice to Correct Violation">
+                Notice to Correct Violation
+              </option>
+              <option value="Pending Inspection">Pending Inspection</option>
+            </Select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-fg">
+              Inspection Team
+            </label>
+            <Input
+              placeholder="FO2 Dizon / FO1 Ramos"
+              {...register("inspection_team")}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-fg">
+              FSIC Number
+            </label>
+            <Input placeholder="FSIC-26-0218" {...register("fsic_number")} />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-fg">
+              FSIC Date Issued
+            </label>
+            <Input type="date" {...register("fsic_date_issued")} />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-fg">
+              Expiration Date (+1 Year Auto)
+            </label>
+            <Input type="date" {...register("expiration_date")} />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-fg">
+            Inspection Notes
+          </label>
+          <Textarea
+            rows={2}
+            placeholder="Optional remarks or address details..."
+            {...register("notes")}
+          />
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-border pt-3">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={isSubmitting}>
+            {initialRecord ? "Save Changes" : "Create Client Record"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
