@@ -3,6 +3,8 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, beforeEach } from "vitest";
 import { ThemeProvider, useTheme } from "../theme";
 import { Modal } from "../components/ui";
+import { ClientModal } from "../components/ClientModal";
+import { ClientRecord } from "../types";
 
 describe("Theme persistence & dirty modal protection", () => {
   beforeEach(() => {
@@ -35,5 +37,41 @@ describe("Theme persistence & dirty modal protection", () => {
     fireEvent.click(screen.getByLabelText("Close modal"));
     expect(closed).toBe(false);
     expect(screen.getByText(/Discard unsaved changes\?/i)).toBeInTheDocument();
+  });
+
+  it("test_client_modal_preserves_custom_expiration_date_on_edit", () => {
+    const customRecord: ClientRecord = {
+      id: 99,
+      record_number: "#099",
+      id_number: "ID-2025-999",
+      business_name: "Custom Expiry Corp",
+      owner_name: "Alex Rivera",
+      mobile_number: "09175550999",
+      io_date_issued: "2025-12-01",
+      notice_of_fsi: "Passed",
+      inspection_team: "Team Custom",
+      fsic_number: "FSIC-25-999",
+      fsic_date_issued: "2025-12-12",
+      expiration_date: "2027-06-30",
+      reminder_status: "PENDING",
+      last_reminded_at: null,
+      notes: "",
+      days_left: 200,
+      countdown_badge: "6m 20d left",
+      expiry_bucket: "Valid",
+      created_at: "",
+      updated_at: "",
+    };
+
+    render(
+      <ClientModal
+        open={true}
+        onClose={() => {}}
+        initialRecord={customRecord}
+        onSave={async () => {}}
+      />
+    );
+
+    expect(screen.getByDisplayValue("2027-06-30")).toBeInTheDocument();
   });
 });

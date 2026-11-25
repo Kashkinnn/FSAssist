@@ -62,3 +62,15 @@ test("0001_init.sql migration creates clients, renewal_history, sms_logs, and ap
   assert.ok(tables.includes("sms_logs"));
   assert.ok(tables.includes("app_state"));
 });
+
+test("test_tauri_entrypoint_and_command_registration", () => {
+  const libRs = fs.readFileSync(path.resolve("src-tauri/src/lib.rs"), "utf8");
+  const mainRs = fs.readFileSync(path.resolve("src-tauri/src/main.rs"), "utf8");
+  assert.ok(libRs.includes("tauri::Builder::default()"));
+  assert.ok(libRs.includes("tauri::generate_handler!["));
+  assert.ok(libRs.includes("commands::cmd_list_clients"));
+  assert.ok(libRs.includes("commands::cmd_send_batch_sms"));
+  assert.ok(libRs.includes("commands::cmd_activate_license_key"));
+  assert.ok(mainRs.includes("fsassist_lib::run()"));
+});
+

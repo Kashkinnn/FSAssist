@@ -83,3 +83,28 @@ test("excel date normalization, fuzzy BFP column auto-mapping, duplicate strateg
   assert.equal(exportedCount, 1);
   assert.ok(fs.readFileSync(outCsv, "utf8").includes("JDC Trading Updated"));
 });
+
+test("test_intra_file_duplicate_rows_in_single_spreadsheet_import", () => {
+  const db = initMemoryDb();
+  const today = "2026-11-25";
+  const dupCsv = path.join(os.tmpdir(), `fsassist_intra_dup_${Date.now()}.csv`);
+  fs.writeFileSync(
+    dupCsv,
+    "Number,ID Number,IO Date Issues,Notice of FSI,Inspection Team,FSIC Number,FSIC Date Issued,Name of Owner/Representative,Business Name,Mobile Number\n" +
+      "#001,ID-200,2025-12-01,Passed,Team A,FSIC-200,2025-12-10,Ana Reyes,Reyes Pharmacy,09171112222\n" +
+      "#002,ID-200,2025-12-05,Passed,Team B,FSIC-200,2025-12-12,Ana Reyes,Reyes Pharmacy Duplicate,09171112222\n",
+    "utf8"
+  );
+  const preview = preview_spreadsheet(dupCsv);
+  const summary = import_spreadsheet(
+    db,
+    dupCsv,
+    preview.suggested_mapping,
+    "SkipDuplicates",
+    today
+  );
+  assert.equal(summary.imported_new, 1);
+  assert.equal(summary.skipped_duplicates, 1);
+  assert.equal(list_clients(db, {}, today).length, 1);
+});
+

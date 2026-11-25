@@ -79,15 +79,23 @@ export function ClientModal({
   }, [open, initialRecord, reset]);
 
   const fsicDateIssued = watch("fsic_date_issued");
+  const currentExpirationDate = watch("expiration_date");
 
   useEffect(() => {
-    if (fsicDateIssued) {
-      const autoExp = computeExpirationDate(fsicDateIssued);
-      if (autoExp) {
-        setValue("expiration_date", autoExp, { shouldDirty: false });
-      }
+    if (!fsicDateIssued) return;
+    // Do not overwrite an existing custom expiration_date when opening a record for edit
+    if (
+      initialRecord &&
+      fsicDateIssued === (initialRecord.fsic_date_issued || "") &&
+      currentExpirationDate === (initialRecord.expiration_date || "")
+    ) {
+      return;
     }
-  }, [fsicDateIssued, setValue]);
+    const autoExp = computeExpirationDate(fsicDateIssued);
+    if (autoExp) {
+      setValue("expiration_date", autoExp, { shouldDirty: false });
+    }
+  }, [fsicDateIssued, currentExpirationDate, initialRecord, setValue]);
 
   const onSubmit = async (values: ClientFormValues) => {
     await onSave({

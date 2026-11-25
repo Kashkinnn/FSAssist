@@ -79,9 +79,21 @@ pub async fn cmd_seed_demo_clients(state: State<'_, AppDb>) -> Result<usize, Str
     seed_demo_clients(&state.0, today).await
 }
 
+fn resolve_path_or_inline_csv(path_or_content: &str) -> Result<PathBuf, String> {
+    let candidate = PathBuf::from(path_or_content);
+    if !path_or_content.contains('\n') && candidate.exists() {
+        return Ok(candidate);
+    }
+    let tmp = std::env::temp_dir().join("fsassist_inline_import.csv");
+    std::fs::write(&tmp, path_or_content)
+        .map_err(|e| format!("Failed to buffer inline spreadsheet content: {e}"))?;
+    Ok(tmp)
+}
+
 #[tauri::command]
 pub async fn cmd_preview_spreadsheet(path: String) -> Result<ImportPreview, String> {
-    preview_spreadsheet(&PathBuf::from(path))
+    let resolved = resolve_path_or_inline_csv(&path)?;
+    preview_spreadsheet(&resolved)
 }
 
 #[tauri::command]
@@ -92,7 +104,8 @@ pub async fn cmd_import_spreadsheet(
     strategy: DuplicateStrategy,
 ) -> Result<ImportSummary, String> {
     let today = Utc::now().date_naive();
-    import_spreadsheet(&state.0, &PathBuf::from(path), mapping, strategy, today).await
+    let resolved = resolve_path_or_inline_csv(&path)?;
+    import_spreadsheet(&state.0, &resolved, mapping, strategy, today).await
 }
 
 #[tauri::command]

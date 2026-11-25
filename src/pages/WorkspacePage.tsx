@@ -31,6 +31,7 @@ import { HistoryModal } from "../components/HistoryModal";
 import {
   createClient,
   deleteClient,
+  getSmsConfig,
   getSubscriptionStatus,
   listClients,
   renewClient,
@@ -65,16 +66,30 @@ export function WorkspacePage() {
   const [historyTarget, setHistoryTarget] = useState<ClientRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ClientRecord | null>(null);
   const [paywallOpen, setPaywallOpen] = useState(false);
+  const [radarCollapsed, setRadarCollapsed] = useState(false);
+  const [showOverdueInRadar, setShowOverdueInRadar] = useState(false);
 
   const loadData = async () => {
-    const [all, filtered, sub] = await Promise.all([
+    const [all, filtered, sub, smsCfg] = await Promise.all([
       listClients({}),
       listClients({ search, bucket: activeBucket }),
       getSubscriptionStatus(),
+      getSmsConfig(),
     ]);
     setAllClients(all);
     setFilteredClients(filtered);
     setSubscription(sub);
+    if (
+      smsCfg.auto_send_enabled &&
+      sub.is_pro_active &&
+      all.some(
+        (c) =>
+          c.expiry_bucket === "ExpiringSoon30d" &&
+          c.reminder_status !== "SENT_30D"
+      )
+    ) {
+      await sendBatchSms();
+    }
   };
 
   useEffect(() => {
@@ -91,7 +106,13 @@ export function WorkspacePage() {
     (c) => c.expiry_bucket === "ExpiringSoon30d"
   );
   const overdueList = allClients.filter((c) => c.expiry_bucket === "Overdue");
+  const pendingFsicList = allClients.filter(
+    (c) => c.expiry_bucket === "PendingFsic"
+  );
   const dueForSms = expiring30d.filter((c) => c.reminder_status !== "SENT_30D");
+  const radarItems = showOverdueInRadar
+    ? [...overdueList, ...expiring30d]
+    : expiring30d;
 
   const handleSaveClient = async (input: ClientInput) => {
     if (editingClient) {
@@ -230,19 +251,32 @@ export function WorkspacePage() {
               <Badge variant="danger">{overdueList.length} Overdue</Badge>
             )}
           </div>
-          <span className="text-xs text-muted">
-            Countdown triggers at 30 days left as required for station renewal
-            reminders
-          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setShowOverdueInRadar((v) => !v)}
+            >
+              {showOverdueInRadar ? "Hide Overdue" : "Show Overdue"}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setRadarCollapsed((v) => !v)}
+            >
+              {radarCollapsed ? "Expand Radar" : "Collapse"}
+            </Button>
+          </div>
         </div>
 
-        {expiring30d.length === 0 ? (
-          <div className="py-6 text-center text-xs text-muted">
-            No client certificates are expiring within the next 30 days.
-          </div>
-        ) : (
-          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
-            {expiring30d.map((client) => (
+        {!radarCollapsed &&
+          (radarItems.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted">
+              No client certificates are expiring within the next 30 days.
+            </div>
+          ) : (
+            <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+              {radarItems.map((client) => (
               <div
                 key={client.id}
                 className="flex flex-col justify-between rounded-xl border border-warn/30 bg-warn/5 p-3"
@@ -303,7 +337,7 @@ export function WorkspacePage() {
               </div>
             ))}
           </div>
-        )}
+          ))}
       </Card>
 
       {/* Main Client Registry CRUD & Search Table */}
@@ -332,6 +366,10 @@ export function WorkspacePage() {
                 label: `Valid >1 Mo (${
                   allClients.filter((c) => c.expiry_bucket === "Valid").length
                 })`,
+              },
+              {
+                id: "PENDING_FSIC",
+                label: `Pending FSIC (${pendingFsicList.length})`,
               },
             ].map((tab) => (
               <button

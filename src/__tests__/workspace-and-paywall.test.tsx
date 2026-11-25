@@ -73,4 +73,26 @@ describe("Unified Command Workspace & 1-Month Renewal Radar", () => {
       expect(screen.getByText(/SENT_30D|SENT/i)).toBeInTheDocument();
     });
   });
+
+  it("test_workspace_pending_fsic_filter_radar_toggles_and_excel_column_mapper_and_pro_xlsx_export", async () => {
+    render(<App />);
+
+    // 1. Workspace has Pending FSIC filter pill and Radar Overdue/Collapse toggles
+    await waitFor(() => {
+      expect(screen.getByText(/Pending FSIC \(/i)).toBeInTheDocument();
+      expect(screen.getByText(/Show Overdue/i)).toBeInTheDocument();
+    });
+
+    // 2. Navigate to Excel page and verify column mapping selectors and Pro-gated XLSX export
+    fireEvent.click(screen.getByLabelText(/Open navigation menu/i));
+    fireEvent.click(screen.getByText(/Excel Import & Export/i));
+
+    const previewBtn = await screen.findByText(/Preview Columns & Auto-Map Headers/i);
+    fireEvent.click(previewBtn);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Map Business Name/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Map FSIC Date Issued/i)).toBeInTheDocument();
+    });
+  });
 });

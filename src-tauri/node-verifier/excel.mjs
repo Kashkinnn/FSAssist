@@ -224,20 +224,22 @@ export function import_spreadsheet(
       notes: "",
     };
 
-    const dup = existing.find(
+    const dupIdx = existing.findIndex(
       (c) =>
         (id_number && c.id_number.toLowerCase() === id_number.toLowerCase()) ||
         (fsic_number &&
           c.fsic_number.toLowerCase() === fsic_number.toLowerCase())
     );
 
-    if (dup && strategy === "SkipDuplicates") {
+    if (dupIdx !== -1 && strategy === "SkipDuplicates") {
       summary.skipped_duplicates += 1;
-    } else if (dup && strategy === "UpdateExisting") {
-      update_client(db, dup.id, input, todayStr);
+    } else if (dupIdx !== -1 && strategy === "UpdateExisting") {
+      const updated = update_client(db, existing[dupIdx].id, input, todayStr);
+      existing[dupIdx] = updated;
       summary.updated_existing += 1;
     } else {
-      create_client(db, input, todayStr);
+      const created = create_client(db, input, todayStr);
+      existing.push(created);
       summary.imported_new += 1;
     }
   });

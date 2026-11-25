@@ -218,7 +218,7 @@ pub async fn import_spreadsheet(
     today: NaiveDate,
 ) -> Result<ImportSummary, String> {
     let (_headers, rows) = read_all_rows(path)?;
-    let existing = list_clients(pool, ClientFilter::default(), today).await?;
+    let mut existing = list_clients(pool, ClientFilter::default(), today).await?;
     let mut summary = ImportSummary::default();
 
     let get_col = |row: &[String], idx: Option<usize>| -> String {
@@ -265,23 +265,30 @@ pub async fn import_spreadsheet(
             notes: String::new(),
         };
 
-        let duplicate = existing.iter().find(|c| {
+        let duplicate_idx = existing.iter().position(|c| {
             (!id_number.is_empty() && c.id_number.eq_ignore_ascii_case(&id_number))
                 || (!fsic_number.is_empty() && c.fsic_number.eq_ignore_ascii_case(&fsic_number))
         });
 
-        match (duplicate, strategy) {
+        match (duplicate_idx, strategy) {
             (Some(_), DuplicateStrategy::SkipDuplicates) => {
                 summary.skipped_duplicates += 1;
             }
-            (Some(existing_rec), DuplicateStrategy::UpdateExisting) => {
-                match update_client(pool, existing_rec.id, input, today).await {
-                    Ok(_) => summary.updated_existing += 1,
+            (Some(idx), DuplicateStrategy::UpdateExisting) => {
+                let target_id = existing[idx].id;
+                match update_client(pool, target_id, input, today).await {
+                    Ok(updated) => {
+                        existing[idx] = updated;
+                        summary.updated_existing += 1;
+                    }
                     Err(e) => summary.errors.push(format!("Row {}: {e}", row_idx + 2)),
                 }
             }
             _ => match create_client(pool, input, today).await {
-                Ok(_) => summary.imported_new += 1,
+                Ok(created) => {
+                    existing.push(created);
+                    summary.imported_new += 1;
+                }
                 Err(e) => summary.errors.push(format!("Row {}: {e}", row_idx + 2)),
             },
         }

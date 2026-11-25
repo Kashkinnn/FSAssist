@@ -10,9 +10,10 @@ import {
   useToast,
 } from "../components/ui";
 import {
+  exportClientsCsv,
+  exportClientsXlsx,
   getSubscriptionStatus,
   importSpreadsheet,
-  listClients,
   previewSpreadsheet,
   subscribeStateChange,
 } from "../lib/api";
@@ -64,10 +65,10 @@ export function ExcelPage() {
   };
 
   const handleExportCsv = async () => {
-    const records = await listClients({});
+    const count = await exportClientsCsv();
     pushToast(
       "success",
-      `Exported ${records.length} client record(s) to BFP_FSAssist_Export.csv`
+      `Exported ${count} client record(s) to BFP_FSAssist_Export.csv`
     );
   };
 
@@ -80,11 +81,15 @@ export function ExcelPage() {
       navigate("/subscription");
       return;
     }
-    const records = await listClients({});
-    pushToast(
-      "success",
-      `Exported ${records.length} record(s) to formatted BFP_FSIC_Report.xlsx`
-    );
+    try {
+      const count = await exportClientsXlsx();
+      pushToast(
+        "success",
+        `Exported ${count} record(s) to formatted BFP_FSIC_Report.xlsx`
+      );
+    } catch (err) {
+      pushToast("error", (err as Error).message);
+    }
   };
 
   return (
@@ -148,6 +153,54 @@ export function ExcelPage() {
                   </option>
                   <option value="ImportAsNew">Import All as New Rows</option>
                 </Select>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+                {(
+                  [
+                    ["record_number", "Map Number"],
+                    ["id_number", "Map ID Number"],
+                    ["business_name", "Map Business Name"],
+                    ["owner_name", "Map Owner/Representative"],
+                    ["mobile_number", "Map Mobile Number"],
+                    ["io_date_issued", "Map IO Date Issued"],
+                    ["notice_of_fsi", "Map Notice of FSI"],
+                    ["inspection_team", "Map Inspection Team"],
+                    ["fsic_number", "Map FSIC Number"],
+                    ["fsic_date_issued", "Map FSIC Date Issued"],
+                    ["expiration_date", "Map Expiration Date"],
+                  ] as [keyof ColumnMapping, string][]
+                ).map(([fieldKey, label]) => (
+                  <div key={fieldKey}>
+                    <label
+                      htmlFor={`map-${fieldKey}`}
+                      className="mb-1 block text-[11px] font-semibold text-muted"
+                    >
+                      {label}
+                    </label>
+                    <Select
+                      id={`map-${fieldKey}`}
+                      aria-label={label}
+                      value={mapping[fieldKey] ?? ""}
+                      onChange={(e) =>
+                        setMapping({
+                          ...mapping,
+                          [fieldKey]:
+                            e.target.value === ""
+                              ? null
+                              : Number(e.target.value),
+                        })
+                      }
+                    >
+                      <option value="">-- Auto / Blank --</option>
+                      {preview.headers.map((h, i) => (
+                        <option key={`${h}-${i}`} value={i}>
+                          Col {i + 1}: {h}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                ))}
               </div>
 
               <div className="flex justify-end">

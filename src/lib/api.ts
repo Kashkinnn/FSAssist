@@ -811,3 +811,31 @@ export async function importSpreadsheet(
   notifyListeners();
   return { imported_new, updated_existing, skipped_duplicates, errors: [] };
 }
+
+export async function exportClientsCsv(
+  path: string = "BFP_FSAssist_Export.csv",
+  filter?: ClientFilter
+): Promise<number> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<number>("cmd_export_csv", { path, filter });
+  }
+  const records = await listClients(filter || {});
+  return records.length;
+}
+
+export async function exportClientsXlsx(
+  path: string = "BFP_FSIC_Report.xlsx",
+  filter?: ClientFilter
+): Promise<number> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<number>("cmd_export_xlsx", { path, filter });
+  }
+  if (!mockStore.subscription.is_pro_active) {
+    throw new Error(
+      "PRO subscription required for formatted .xlsx BFP workbook export."
+    );
+  }
+  const records = await listClients(filter || {});
+  return records.length;
+}
+

@@ -344,11 +344,15 @@ pub async fn dispatch_due_batch_sms(
         ..Default::default()
     };
 
-    for client in targets {
+    let cfg = get_sms_config(pool).await?;
+    for (idx, client) in targets.iter().enumerate() {
         let cycle_exp = client.expiration_date.clone().unwrap_or_default();
         if has_already_sent_for_cycle(pool, client.id, &cycle_exp).await? {
             result.skipped_already_sent += 1;
             continue;
+        }
+        if idx > 0 && cfg.mode != SmsTransportMode::Simulator && cfg.throttle_ms > 0 {
+            tokio::time::sleep(Duration::from_millis(cfg.throttle_ms)).await;
         }
         let log = dispatch_single_sms(pool, client.id, None, "AUTO_30D", today).await?;
         if log.status == "SENT" {
