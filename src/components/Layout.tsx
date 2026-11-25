@@ -22,6 +22,7 @@ import { TitleBar } from "./TitleBar";
 import { ThemeMode, useTheme } from "../theme";
 import {
   getSmsConfig,
+  getStationLocation,
   getSubscriptionStatus,
   subscribeStateChange,
 } from "../lib/api";
@@ -110,16 +111,19 @@ export function Layout({
     null
   );
   const [smsConfig, setSmsConfig] = useState<SmsConfig | null>(null);
+  const [stationLocation, setStationLocation] = useState("Local Fire Station");
   const location = useLocation();
-  const { theme, resolvedTheme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
 
   const refreshChromeState = async () => {
-    const [sub, sms] = await Promise.all([
+    const [sub, sms, loc] = await Promise.all([
       getSubscriptionStatus(),
       getSmsConfig(),
+      getStationLocation(),
     ]);
     setSubscription(sub);
     setSmsConfig(sms);
+    setStationLocation(loc);
   };
 
   useEffect(() => {
@@ -131,20 +135,13 @@ export function Layout({
 
   const pageTitle = PAGE_TITLES[location.pathname] || "FSIC for Business";
 
-  const themeOptions: { value: ThemeMode; label: string; icon: typeof Sun }[] =
-    [
-      { value: "light", label: "Light", icon: Sun },
-      { value: "dark", label: "Dark", icon: Moon },
-      { value: "system", label: "System", icon: Monitor },
-    ];
-
-  const handleToggleLightDark = () => {
-    setTheme(resolvedTheme === "dark" ? "light" : "dark");
-  };
-
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-bg text-fg">
-      <TitleBar subscription={subscription} smsConfig={smsConfig} />
+      <TitleBar
+        subscription={subscription}
+        smsConfig={smsConfig}
+        stationLocation={stationLocation}
+      />
 
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-surface px-4 print:hidden">
         <div className="flex items-center gap-3">
@@ -235,39 +232,6 @@ export function Layout({
                       </div>
                     ))}
                   </nav>
-
-                  <div className="mt-4 border-t border-border pt-3">
-                    <div className="mb-2 text-xs font-semibold text-muted">
-                      Appearance
-                    </div>
-                    <div
-                      role="radiogroup"
-                      aria-label="Theme preference"
-                      className="grid grid-cols-3 gap-1 rounded-lg bg-surface-2 p-1"
-                    >
-                      {themeOptions.map((opt) => {
-                        const Icon = opt.icon;
-                        const selected = theme === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            role="radio"
-                            aria-checked={selected}
-                            onClick={() => setTheme(opt.value)}
-                            className={`flex items-center justify-center gap-1 rounded-md py-1.5 text-xs font-medium transition-colors ${
-                              selected
-                                ? "bg-surface text-fg shadow-sm"
-                                : "text-muted hover:text-fg"
-                            }`}
-                          >
-                            <Icon className="h-3.5 w-3.5" />
-                            <span>{opt.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
                 </motion.aside>
               </Dialog.Content>
             </Dialog.Portal>
@@ -287,32 +251,32 @@ export function Layout({
           </div>
         </div>
 
-        <div className="ml-auto flex items-center gap-2">
-          {actions}
-          <button
-            type="button"
-            aria-label="Toggle light and dark mode"
-            onClick={handleToggleLightDark}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-2.5 text-xs font-medium text-fg transition-colors hover:bg-border/60"
-          >
-            {resolvedTheme === "dark" ? (
-              <>
-                <Sun className="h-3.5 w-3.5 text-warn" />
-                <span>Light Mode</span>
-              </>
-            ) : (
-              <>
-                <Moon className="h-3.5 w-3.5 text-accent" />
-                <span>Dark Mode</span>
-              </>
-            )}
-          </button>
-        </div>
+        {actions && (
+          <div className="ml-auto flex items-center gap-2">{actions}</div>
+        )}
       </header>
 
       <main className="flex-1 overflow-y-auto p-5">
         <div className="mx-auto max-w-6xl space-y-5">{children}</div>
       </main>
+
+      <button
+        type="button"
+        aria-label="Toggle light and dark mode"
+        title={
+          resolvedTheme === "dark"
+            ? "Switch to Light Mode"
+            : "Switch to Dark Mode"
+        }
+        onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+        className="fixed bottom-4 right-4 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface text-fg shadow-md transition-colors hover:bg-surface-2 print:hidden"
+      >
+        {resolvedTheme === "dark" ? (
+          <Sun className="h-4 w-4 text-warn" />
+        ) : (
+          <Moon className="h-4 w-4 text-accent" />
+        )}
+      </button>
     </div>
   );
 }

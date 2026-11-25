@@ -6,9 +6,11 @@ import { SmsConfig, SubscriptionStatus } from "../types";
 export function TitleBar({
   subscription,
   smsConfig,
+  stationLocation,
 }: {
   subscription: SubscriptionStatus | null;
   smsConfig: SmsConfig | null;
+  stationLocation: string;
 }) {
   const navigate = useNavigate();
 
@@ -54,7 +56,7 @@ export function TitleBar({
             <Flame className="h-3.5 w-3.5" />
           </span>
           <span className="font-brand text-[15px] font-semibold tracking-[0.01em] text-fg">
-            FSAssist
+            FSAssist - {stationLocation}
           </span>
         </button>
 
@@ -99,13 +101,7 @@ export function TitleBar({
         )}
       </div>
 
-      <div
-        data-tauri-drag-region
-        className="flex-1 text-center text-xs text-muted hidden md:block"
-      >
-        {subscription?.station_name || "BFP Local Fire Station"} — Inspection &amp;
-        Renewal Utility
-      </div>
+      <div data-tauri-drag-region className="flex-1" />
 
       <div className="flex items-center">
         <button

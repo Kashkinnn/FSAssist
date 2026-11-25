@@ -139,6 +139,7 @@ interface LocalStoreState {
   smsLogs: SmsLogEntry[];
   smsConfig: SmsConfig;
   subscription: SubscriptionStatus;
+  stationLocation: string;
 }
 
 function buildInitialClients(): ClientRecord[] {
@@ -290,6 +291,13 @@ function createFreshStore(): LocalStoreState {
       message:
         "Free Base Tier — Activate a monthly Pro key to unlock Auto-Texting & BFP Report Exports.",
     },
+    stationLocation: (() => {
+      try {
+        return localStorage.getItem("fsa-station-location") || "Local Fire Station";
+      } catch {
+        return "Local Fire Station";
+      }
+    })(),
   };
 }
 
@@ -887,4 +895,21 @@ export async function exportClientsXlsx(
   const records = await listClients(filter || {});
   return records.length;
 }
+
+export async function getStationLocation(): Promise<string> {
+  return mockStore.stationLocation;
+}
+
+export async function saveStationLocation(location: string): Promise<string> {
+  const cleaned = location.trim() || "Local Fire Station";
+  mockStore.stationLocation = cleaned;
+  try {
+    localStorage.setItem("fsa-station-location", cleaned);
+  } catch {
+    // ignore
+  }
+  notifyListeners();
+  return cleaned;
+}
+
 
