@@ -17,7 +17,18 @@ export function App() {
         <HashRouter>
           <Layout>
             <Routes>
-              <Route path="/" element={<WorkspacePage />} />
+              <Route
+                path="/"
+                element={<WorkspacePage certificateType="FSIC_BUSINESS" />}
+              />
+              <Route
+                path="/fsic-occupancy"
+                element={<WorkspacePage certificateType="FSIC_OCCUPANCY" />}
+              />
+              <Route
+                path="/fsec"
+                element={<WorkspacePage certificateType="FSEC" />}
+              />
               <Route path="/sms" element={<SmsPage />} />
               <Route path="/excel" element={<ExcelPage />} />
               <Route path="/reports" element={<ReportsPage />} />

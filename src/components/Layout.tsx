@@ -3,10 +3,11 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Link, useLocation } from "react-router-dom";
 import { motion } from "motion/react";
 import {
+  Building2,
+  FileCheck2,
   FileSpreadsheet,
   Flame,
   KeyRound,
-  LayoutDashboard,
   Menu,
   MessageSquareText,
   Monitor,
@@ -14,6 +15,7 @@ import {
   Printer,
   Settings,
   Sun,
+  Warehouse,
   X,
 } from "lucide-react";
 import { TitleBar } from "./TitleBar";
@@ -27,24 +29,34 @@ import { SmsConfig, SubscriptionStatus } from "../types";
 
 const NAV_SECTIONS = [
   {
-    group: "OPERATIONS",
+    group: "COMMAND WORKSPACE",
     items: [
       {
         to: "/",
-        label: "Command Workspace",
-        icon: LayoutDashboard,
+        label: "FSIC for Business",
+        icon: Building2,
       },
       {
-        to: "/sms",
-        label: "Auto-Texting & SMS Logs",
-        icon: MessageSquareText,
-        proBadge: true,
+        to: "/fsic-occupancy",
+        label: "FSIC for Occupancy",
+        icon: Warehouse,
+      },
+      {
+        to: "/fsec",
+        label: "FSEC",
+        icon: FileCheck2,
       },
     ],
   },
   {
     group: "TOOLS & DATA",
     items: [
+      {
+        to: "/sms",
+        label: "Auto-Texting & SMS Logs",
+        icon: MessageSquareText,
+        proBadge: true,
+      },
       {
         to: "/excel",
         label: "Excel Import & Export",
@@ -76,7 +88,9 @@ const NAV_SECTIONS = [
 ];
 
 const PAGE_TITLES: Record<string, string> = {
-  "/": "Client Registry & 1-Month Renewal Radar",
+  "/": "FSIC for Business",
+  "/fsic-occupancy": "FSIC for Occupancy",
+  "/fsec": "FSEC (Fire Safety Evaluation Clearance)",
   "/sms": "Auto-Texting & SMS Logs",
   "/excel": "Excel Import & Export",
   "/reports": "Print Notices & Reports",
@@ -97,7 +111,7 @@ export function Layout({
   );
   const [smsConfig, setSmsConfig] = useState<SmsConfig | null>(null);
   const location = useLocation();
-  const { theme, setTheme } = useTheme();
+  const { theme, resolvedTheme, setTheme } = useTheme();
 
   const refreshChromeState = async () => {
     const [sub, sms] = await Promise.all([
@@ -115,7 +129,7 @@ export function Layout({
     });
   }, []);
 
-  const pageTitle = PAGE_TITLES[location.pathname] || "Command Workspace";
+  const pageTitle = PAGE_TITLES[location.pathname] || "FSIC for Business";
 
   const themeOptions: { value: ThemeMode; label: string; icon: typeof Sun }[] =
     [
@@ -123,6 +137,10 @@ export function Layout({
       { value: "dark", label: "Dark", icon: Moon },
       { value: "system", label: "System", icon: Monitor },
     ];
+
+  const handleToggleLightDark = () => {
+    setTheme(resolvedTheme === "dark" ? "light" : "dark");
+  };
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-bg text-fg">
@@ -269,7 +287,27 @@ export function Layout({
           </div>
         </div>
 
-        {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+        <div className="ml-auto flex items-center gap-2">
+          {actions}
+          <button
+            type="button"
+            aria-label="Toggle light and dark mode"
+            onClick={handleToggleLightDark}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-2.5 text-xs font-medium text-fg transition-colors hover:bg-border/60"
+          >
+            {resolvedTheme === "dark" ? (
+              <>
+                <Sun className="h-3.5 w-3.5 text-warn" />
+                <span>Light Mode</span>
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5 text-accent" />
+                <span>Dark Mode</span>
+              </>
+            )}
+          </button>
+        </div>
       </header>
 
       <main className="flex-1 overflow-y-auto p-5">

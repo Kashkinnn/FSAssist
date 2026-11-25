@@ -7,6 +7,9 @@ CREATE TABLE IF NOT EXISTS clients (
     business_name TEXT NOT NULL,
     owner_name TEXT NOT NULL,
     mobile_number TEXT NOT NULL DEFAULT '',
+    address TEXT NOT NULL DEFAULT '',
+    occupancy_type TEXT NOT NULL DEFAULT 'Business',
+    certificate_type TEXT NOT NULL DEFAULT 'FSIC_BUSINESS',
     io_date_issued TEXT,
     notice_of_fsi TEXT NOT NULL DEFAULT '',
     inspection_team TEXT NOT NULL DEFAULT '',
@@ -25,6 +28,7 @@ CREATE INDEX IF NOT EXISTS idx_clients_business_name ON clients(business_name);
 CREATE INDEX IF NOT EXISTS idx_clients_owner_name ON clients(owner_name);
 CREATE INDEX IF NOT EXISTS idx_clients_fsic_number ON clients(fsic_number);
 CREATE INDEX IF NOT EXISTS idx_clients_expiration_date ON clients(expiration_date);
+CREATE INDEX IF NOT EXISTS idx_clients_certificate_type ON clients(certificate_type);
 
 CREATE TABLE IF NOT EXISTS renewal_history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -153,8 +153,9 @@ export function SmsPage() {
         <Card className="border-warn/40 bg-warn/10">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs">
-              <div className="font-bold text-fg">
-                🔒 Auto-Texting is Locked on the Free Base Tier
+              <div className="flex items-center gap-1.5 font-bold text-fg">
+                <Lock className="h-3.5 w-3.5 text-warn" />
+                <span>Auto-Texting is Locked on the Free Base Tier</span>
               </div>
               <p className="mt-0.5 text-muted">
                 You can configure your SMS template and hardware below, then
@@ -362,7 +363,7 @@ export function SmsPage() {
                       <span className="text-muted">({client.fsic_number})</span>
                     </div>
                     <div className="text-muted">
-                      Owner: {client.owner_name} • 📱{" "}
+                      Owner: {client.owner_name} • Phone:{" "}
                       {client.mobile_number || "Missing number"} •{" "}
                       <span className="font-semibold text-warn">
                         {client.countdown_badge}

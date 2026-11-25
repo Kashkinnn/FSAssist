@@ -1,12 +1,17 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
+  Building2,
+  CheckCircle2,
   Clock,
   Edit3,
+  Eye,
+  FileCheck2,
   FileSpreadsheet,
   History,
   Lock,
+  MapPin,
   MessageSquareText,
   Phone,
   Plus,
@@ -14,6 +19,7 @@ import {
   Search,
   Send,
   Trash2,
+  Warehouse,
 } from "lucide-react";
 import {
   Badge,
@@ -26,6 +32,7 @@ import {
   useToast,
 } from "../components/ui";
 import { ClientModal } from "../components/ClientModal";
+import { ClientProfileModal } from "../components/ClientProfileModal";
 import { RenewModal } from "../components/RenewModal";
 import { HistoryModal } from "../components/HistoryModal";
 import {
@@ -42,13 +49,42 @@ import {
   updateClient,
 } from "../lib/api";
 import {
+  CertificateType,
   ClientInput,
   ClientRecord,
   RenewClientInput,
   SubscriptionStatus,
 } from "../types";
 
-export function WorkspacePage() {
+const WORKSPACE_META: Record<
+  string,
+  { title: string; subtitle: string; icon: typeof Building2 }
+> = {
+  FSIC_BUSINESS: {
+    title: "FSIC for Business — Inspection & 1-Month Renewal Workspace",
+    subtitle:
+      "Local SQLite Storage • Annual Business FSIC 1-Month (30-Day) Expiration Radar & Unli-Text Dispatches",
+    icon: Building2,
+  },
+  FSIC_OCCUPANCY: {
+    title: "FSIC for Occupancy — Inspection & Renewal Workspace",
+    subtitle:
+      "Local SQLite Storage • Occupancy Fire Safety Inspection Certificates & 1-Month Renewal Radar",
+    icon: Warehouse,
+  },
+  FSEC: {
+    title: "FSEC — Fire Safety Evaluation Clearance Workspace",
+    subtitle:
+      "Local SQLite Storage • Building Plan Fire Safety Evaluation Clearances & Inspection Tracking",
+    icon: FileCheck2,
+  },
+};
+
+export function WorkspacePage({
+  certificateType = "FSIC_BUSINESS",
+}: {
+  certificateType?: CertificateType;
+}) {
   const navigate = useNavigate();
   const { pushToast } = useToast();
 
@@ -62,6 +98,7 @@ export function WorkspacePage() {
 
   const [clientModalOpen, setClientModalOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<ClientRecord | null>(null);
+  const [profileTarget, setProfileTarget] = useState<ClientRecord | null>(null);
   const [renewTarget, setRenewTarget] = useState<ClientRecord | null>(null);
   const [historyTarget, setHistoryTarget] = useState<ClientRecord | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ClientRecord | null>(null);
@@ -71,14 +108,22 @@ export function WorkspacePage() {
 
   const loadData = async () => {
     const [all, filtered, sub, smsCfg] = await Promise.all([
-      listClients({}),
-      listClients({ search, bucket: activeBucket }),
+      listClients({ certificate_type: certificateType }),
+      listClients({
+        search,
+        bucket: activeBucket,
+        certificate_type: certificateType,
+      }),
       getSubscriptionStatus(),
       getSmsConfig(),
     ]);
     setAllClients(all);
     setFilteredClients(filtered);
     setSubscription(sub);
+    if (profileTarget) {
+      const refreshed = all.find((c) => c.id === profileTarget.id);
+      if (refreshed) setProfileTarget(refreshed);
+    }
     if (
       smsCfg.auto_send_enabled &&
       sub.is_pro_active &&
@@ -94,13 +139,13 @@ export function WorkspacePage() {
 
   useEffect(() => {
     loadData();
-  }, [search, activeBucket]);
+  }, [search, activeBucket, certificateType]);
 
   useEffect(() => {
     return subscribeStateChange(() => {
       loadData();
     });
-  }, [search, activeBucket]);
+  }, [search, activeBucket, certificateType]);
 
   const expiring30d = allClients.filter(
     (c) => c.expiry_bucket === "ExpiringSoon30d"
@@ -113,6 +158,9 @@ export function WorkspacePage() {
   const radarItems = showOverdueInRadar
     ? [...overdueList, ...expiring30d]
     : expiring30d;
+
+  const meta =
+    WORKSPACE_META[certificateType] || WORKSPACE_META.FSIC_BUSINESS;
 
   const handleSaveClient = async (input: ClientInput) => {
     if (editingClient) {
@@ -194,16 +242,46 @@ export function WorkspacePage() {
 
   return (
     <div className="space-y-5">
-      {/* Top Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-lg font-bold text-fg">
-            BFP Station Inspection &amp; 1-Month Renewal Workspace
-          </h1>
-          <p className="text-xs text-muted">
-            Local SQLite Storage • Automatic 1-Month (30-Day) FSIC Expiration
-            Radar &amp; Unli-Text Dispatches
-          </p>
+      {/* Command Workspace Switcher Pills */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            {
+              to: "/",
+              code: "FSIC_BUSINESS",
+              label: "FSIC for Business",
+              icon: Building2,
+            },
+            {
+              to: "/fsic-occupancy",
+              code: "FSIC_OCCUPANCY",
+              label: "FSIC for Occupancy",
+              icon: Warehouse,
+            },
+            {
+              to: "/fsec",
+              code: "FSEC",
+              label: "FSEC",
+              icon: FileCheck2,
+            },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = certificateType === tab.code;
+            return (
+              <Link
+                key={tab.code}
+                to={tab.to}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? "bg-accent text-accent-fg"
+                    : "bg-surface-2 text-fg hover:bg-border/60"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{tab.label}</span>
+              </Link>
+            );
+          })}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -215,11 +293,7 @@ export function WorkspacePage() {
             <FileSpreadsheet className="h-4 w-4" />
             <span>Import / Export Excel</span>
           </Button>
-          <Button
-            variant="warn"
-            size="sm"
-            onClick={handleBatchAutoText}
-          >
+          <Button variant="warn" size="sm" onClick={handleBatchAutoText}>
             <MessageSquareText className="h-4 w-4" />
             <span>Auto-Text Due ({dueForSms.length})</span>
             {!subscription?.is_pro_active && <Lock className="h-3.5 w-3.5" />}
@@ -241,6 +315,12 @@ export function WorkspacePage() {
             {!subscription?.is_pro_active && <Lock className="h-3.5 w-3.5" />}
           </Button>
         </div>
+      </div>
+
+      {/* Workspace Heading */}
+      <div>
+        <h1 className="font-display text-lg font-bold text-fg">{meta.title}</h1>
+        <p className="text-xs text-muted">{meta.subtitle}</p>
       </div>
 
       {/* Mandatory 1-Month Renewal Countdown Radar */}
@@ -277,77 +357,91 @@ export function WorkspacePage() {
         {!radarCollapsed &&
           (radarItems.length === 0 ? (
             <div className="py-6 text-center text-xs text-muted">
-              No client certificates are expiring within the next 30 days.
+              No client certificates in this workspace are expiring within the
+              next 30 days.
             </div>
           ) : (
             <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
               {radarItems.map((client) => (
-              <div
-                key={client.id}
-                className="flex flex-col justify-between rounded-xl border border-warn/30 bg-warn/5 p-3"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="font-display text-sm font-bold text-fg">
-                      {client.business_name}
+                <div
+                  key={client.id}
+                  className="flex flex-col justify-between rounded-xl border border-warn/30 bg-warn/5 p-3"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setProfileTarget(client)}
+                        className="text-left font-display text-sm font-bold text-fg hover:text-accent hover:underline"
+                      >
+                        {client.business_name}
+                      </button>
+                      <Badge variant="warn">{client.countdown_badge}</Badge>
                     </div>
-                    <Badge variant="warn">{client.countdown_badge}</Badge>
+                    <div className="mt-1 text-xs text-muted">
+                      <div>
+                        <span className="font-medium text-fg">
+                          {client.fsic_number || "No FSIC #"}
+                        </span>{" "}
+                        • Owner: {client.owner_name} •{" "}
+                        <span>{client.occupancy_type || "Business"}</span>
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1">
+                        <Phone className="h-3 w-3" />
+                        <span>{client.mobile_number || "No mobile number"}</span>
+                        <span>• Exp: {client.expiration_date}</span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="mt-1 text-xs text-muted">
-                    <div>
-                      <span className="font-medium text-fg">
-                        {client.fsic_number || "No FSIC #"}
-                      </span>{" "}
-                      • Owner: {client.owner_name}
-                    </div>
-                    <div className="mt-0.5 flex items-center gap-1">
-                      <Phone className="h-3 w-3" />
-                      <span>{client.mobile_number || "No mobile number"}</span>
-                      <span>• Exp: {client.expiration_date}</span>
-                    </div>
-                  </div>
-                </div>
 
-                <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2">
-                  <span
-                    className={`text-[11px] font-semibold ${
-                      client.reminder_status === "SENT_30D"
-                        ? "text-success"
-                        : "text-warn"
-                    }`}
-                  >
-                    {client.reminder_status === "SENT_30D"
-                      ? "✓ 1-Month SMS Sent"
-                      : "⏳ Pending 1-Month SMS"}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => handleSendSingleSms(client)}
+                  <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2">
+                    <span
+                      className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                        client.reminder_status === "SENT_30D"
+                          ? "text-success"
+                          : "text-warn"
+                      }`}
                     >
-                      <Send className="h-3 w-3" />
-                      <span>Text</span>
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() => {
-                        if (!subscription?.is_pro_active) {
-                          setPaywallOpen(true);
-                          return;
-                        }
-                        setRenewTarget(client);
-                      }}
-                    >
-                      <RefreshCw className="h-3 w-3" />
-                      <span>Renew</span>
-                    </Button>
+                      {client.reminder_status === "SENT_30D" ? (
+                        <>
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>1-Month SMS Sent</span>
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="h-3.5 w-3.5" />
+                          <span>Pending 1-Month SMS</span>
+                        </>
+                      )}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => handleSendSingleSms(client)}
+                      >
+                        <Send className="h-3 w-3" />
+                        <span>Text</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => {
+                          if (!subscription?.is_pro_active) {
+                            setPaywallOpen(true);
+                            return;
+                          }
+                          setRenewTarget(client);
+                        }}
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        <span>Renew</span>
+                      </Button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
           ))}
       </Card>
 
@@ -359,7 +453,7 @@ export function WorkspacePage() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search Business, Owner, FSIC #, ID #, Number, Notice, or Inspection Team..."
+              placeholder="Search Business, Owner, FSIC #, ID #, Address, Occupancy Type, or Inspection Team..."
               className="pl-9"
             />
           </div>
@@ -426,7 +520,7 @@ export function WorkspacePage() {
                 <tr className="border-b border-border bg-surface-2/60 text-muted">
                   <th className="p-2.5 font-semibold">No. / ID Number</th>
                   <th className="p-2.5 font-semibold">
-                    Business &amp; Owner/Representative
+                    Business, Occupancy &amp; Owner
                   </th>
                   <th className="p-2.5 font-semibold">
                     IO Date &amp; Notice of FSI
@@ -454,8 +548,17 @@ export function WorkspacePage() {
                       <div className="text-muted">{client.id_number}</div>
                     </td>
                     <td className="p-2.5 align-top">
-                      <div className="font-semibold text-fg">
-                        {client.business_name}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setProfileTarget(client)}
+                          className="text-left font-semibold text-fg hover:text-accent hover:underline"
+                        >
+                          {client.business_name}
+                        </button>
+                        <Badge variant="neutral">
+                          {client.occupancy_type || "Business"}
+                        </Badge>
                       </div>
                       <div className="text-muted">
                         {client.owner_name}
@@ -463,6 +566,12 @@ export function WorkspacePage() {
                           ? ` • ${client.mobile_number}`
                           : ""}
                       </div>
+                      {client.address && (
+                        <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted">
+                          <MapPin className="h-3 w-3 shrink-0" />
+                          <span>{client.address}</span>
+                        </div>
+                      )}
                     </td>
                     <td className="p-2.5 align-top">
                       <div>IO: {client.io_date_issued || "—"}</div>
@@ -482,7 +591,9 @@ export function WorkspacePage() {
                       </div>
                     </td>
                     <td className="p-2.5 align-top">
-                      <Badge variant={getBucketBadgeVariant(client.expiry_bucket)}>
+                      <Badge
+                        variant={getBucketBadgeVariant(client.expiry_bucket)}
+                      >
                         {client.countdown_badge}
                       </Badge>
                       <div className="mt-1 text-[11px] text-muted">
@@ -492,6 +603,15 @@ export function WorkspacePage() {
                     </td>
                     <td className="p-2.5 align-top">
                       <div className="flex flex-wrap items-center gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          title="Open Full Business Profile"
+                          onClick={() => setProfileTarget(client)}
+                        >
+                          <Eye className="h-3.5 w-3.5 text-accent" />
+                          <span>Profile</span>
+                        </Button>
                         <Button
                           size="sm"
                           variant="ghost"
@@ -559,10 +679,43 @@ export function WorkspacePage() {
       </Card>
 
       {/* Modals */}
+      <ClientProfileModal
+        open={Boolean(profileTarget)}
+        onClose={() => setProfileTarget(null)}
+        client={profileTarget}
+        isProActive={Boolean(subscription?.is_pro_active)}
+        onEdit={(c) => {
+          setProfileTarget(null);
+          if (!subscription?.is_pro_active) {
+            setPaywallOpen(true);
+            return;
+          }
+          setEditingClient(c);
+          setClientModalOpen(true);
+        }}
+        onRenew={(c) => {
+          setProfileTarget(null);
+          if (!subscription?.is_pro_active) {
+            setPaywallOpen(true);
+            return;
+          }
+          setRenewTarget(c);
+        }}
+        onSendSms={(c) => {
+          handleSendSingleSms(c);
+        }}
+        onRequirePro={() => {
+          setProfileTarget(null);
+          setPaywallOpen(true);
+        }}
+        onClientUpdated={loadData}
+      />
+
       <ClientModal
         open={clientModalOpen}
         onClose={() => setClientModalOpen(false)}
         initialRecord={editingClient}
+        defaultCertificateType={certificateType}
         onSave={handleSaveClient}
       />
 

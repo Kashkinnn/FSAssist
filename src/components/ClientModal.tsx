@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Button, Input, Modal, Select, Textarea } from "./ui";
-import { ClientInput, ClientRecord } from "../types";
+import { CertificateType, ClientInput, ClientRecord } from "../types";
 import { computeExpirationDate } from "../lib/api";
 
 const clientSchema = z.object({
@@ -12,6 +12,9 @@ const clientSchema = z.object({
   business_name: z.string().min(1, "Business Name is required"),
   owner_name: z.string().min(1, "Owner/Representative Name is required"),
   mobile_number: z.string(),
+  address: z.string(),
+  occupancy_type: z.string(),
+  certificate_type: z.string(),
   io_date_issued: z.string(),
   notice_of_fsi: z.string(),
   inspection_team: z.string(),
@@ -27,11 +30,13 @@ export function ClientModal({
   open,
   onClose,
   initialRecord,
+  defaultCertificateType = "FSIC_BUSINESS",
   onSave,
 }: {
   open: boolean;
   onClose: () => void;
   initialRecord?: ClientRecord | null;
+  defaultCertificateType?: CertificateType;
   onSave: (input: ClientInput) => Promise<void>;
 }) {
   const {
@@ -49,6 +54,9 @@ export function ClientModal({
       business_name: "",
       owner_name: "",
       mobile_number: "",
+      address: "",
+      occupancy_type: "Business",
+      certificate_type: defaultCertificateType,
       io_date_issued: "",
       notice_of_fsi: "Passed",
       inspection_team: "",
@@ -67,6 +75,10 @@ export function ClientModal({
         business_name: initialRecord?.business_name || "",
         owner_name: initialRecord?.owner_name || "",
         mobile_number: initialRecord?.mobile_number || "",
+        address: initialRecord?.address || "",
+        occupancy_type: initialRecord?.occupancy_type || "Business",
+        certificate_type:
+          initialRecord?.certificate_type || defaultCertificateType,
         io_date_issued: initialRecord?.io_date_issued || "",
         notice_of_fsi: initialRecord?.notice_of_fsi || "Passed",
         inspection_team: initialRecord?.inspection_team || "",
@@ -76,14 +88,13 @@ export function ClientModal({
         notes: initialRecord?.notes || "",
       });
     }
-  }, [open, initialRecord, reset]);
+  }, [open, initialRecord, defaultCertificateType, reset]);
 
   const fsicDateIssued = watch("fsic_date_issued");
   const currentExpirationDate = watch("expiration_date");
 
   useEffect(() => {
     if (!fsicDateIssued) return;
-    // Do not overwrite an existing custom expiration_date when opening a record for edit
     if (
       initialRecord &&
       fsicDateIssued === (initialRecord.fsic_date_issued || "") &&
@@ -104,6 +115,9 @@ export function ClientModal({
       business_name: values.business_name,
       owner_name: values.owner_name,
       mobile_number: values.mobile_number,
+      address: values.address,
+      occupancy_type: values.occupancy_type,
+      certificate_type: values.certificate_type,
       io_date_issued: values.io_date_issued || null,
       notice_of_fsi: values.notice_of_fsi,
       inspection_team: values.inspection_team,
@@ -122,10 +136,10 @@ export function ClientModal({
       title={initialRecord ? "Edit Client & FSIC Record" : "New Client Record"}
       description="All records are saved locally on this station PC."
       dirty={isDirty}
-      maxWidthClass="w-[min(680px,95vw)]"
+      maxWidthClass="w-[min(700px,95vw)]"
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           <div>
             <label className="mb-1 block text-xs font-semibold text-fg">
               Number *
@@ -150,13 +164,31 @@ export function ClientModal({
           </div>
           <div>
             <label className="mb-1 block text-xs font-semibold text-fg">
-              Mobile Number (for Auto-SMS)
+              Workspace Category
             </label>
-            <Input placeholder="09175550199" {...register("mobile_number")} />
+            <Select {...register("certificate_type")}>
+              <option value="FSIC_BUSINESS">FSIC for Business</option>
+              <option value="FSIC_OCCUPANCY">FSIC for Occupancy</option>
+              <option value="FSEC">FSEC</option>
+            </Select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-fg">
+              Type of Occupancy
+            </label>
+            <Select {...register("occupancy_type")}>
+              <option value="Business">Business</option>
+              <option value="Mercantile">Mercantile</option>
+              <option value="Storage">Storage</option>
+              <option value="Industrial">Industrial</option>
+              <option value="Assembly">Assembly</option>
+              <option value="Educational">Educational</option>
+              <option value="Residential">Residential</option>
+            </Select>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <label className="mb-1 block text-xs font-semibold text-fg">
               Business Name *
@@ -182,6 +214,22 @@ export function ClientModal({
               </p>
             )}
           </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-fg">
+              Phone / Mobile Number
+            </label>
+            <Input placeholder="09175550199" {...register("mobile_number")} />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-fg">
+            Business Address
+          </label>
+          <Input
+            placeholder="142 Rizal Ave., Brgy. Poblacion"
+            {...register("address")}
+          />
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -219,7 +267,7 @@ export function ClientModal({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <label className="mb-1 block text-xs font-semibold text-fg">
-              FSIC Number
+              FSIC / FSEC Number
             </label>
             <Input placeholder="FSIC-26-0218" {...register("fsic_number")} />
           </div>
@@ -239,11 +287,11 @@ export function ClientModal({
 
         <div>
           <label className="mb-1 block text-xs font-semibold text-fg">
-            Inspection Notes
+            Staff Note
           </label>
           <Textarea
             rows={2}
-            placeholder="Optional remarks or address details..."
+            placeholder="Station staff notes, observations, or follow-up instructions..."
             {...register("notes")}
           />
         </div>

@@ -19,6 +19,9 @@ function hydrateRecord(row, todayStr) {
     business_name: row.business_name,
     owner_name: row.owner_name,
     mobile_number: row.mobile_number,
+    address: row.address || "",
+    occupancy_type: row.occupancy_type || "Business",
+    certificate_type: row.certificate_type || "FSIC_BUSINESS",
     io_date_issued: row.io_date_issued || null,
     notice_of_fsi: row.notice_of_fsi,
     inspection_team: row.inspection_team,
@@ -47,14 +50,17 @@ export function create_client(db, input, todayStr) {
   const fsicDate = input.fsic_date_issued?.trim() || null;
   const ioDate = input.io_date_issued?.trim() || null;
   const exp = resolveExpirationDate(fsicDate, input.expiration_date);
+  const occType = (input.occupancy_type || "").trim() || "Business";
+  const certType = (input.certificate_type || "").trim() || "FSIC_BUSINESS";
 
   const res = db
     .prepare(
       `INSERT INTO clients (
         record_number, id_number, business_name, owner_name, mobile_number,
+        address, occupancy_type, certificate_type,
         io_date_issued, notice_of_fsi, inspection_team, fsic_number, fsic_date_issued,
         expiration_date, reminder_status, notes, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?)`
     )
     .run(
       (input.record_number || "").trim(),
@@ -62,6 +68,9 @@ export function create_client(db, input, todayStr) {
       (input.business_name || "").trim(),
       (input.owner_name || "").trim(),
       (input.mobile_number || "").trim(),
+      (input.address || "").trim(),
+      occType,
+      certType,
       ioDate,
       (input.notice_of_fsi || "").trim(),
       (input.inspection_team || "").trim(),
@@ -81,10 +90,13 @@ export function update_client(db, id, input, todayStr) {
   const fsicDate = input.fsic_date_issued?.trim() || null;
   const ioDate = input.io_date_issued?.trim() || null;
   const exp = resolveExpirationDate(fsicDate, input.expiration_date);
+  const occType = (input.occupancy_type || "").trim() || "Business";
+  const certType = (input.certificate_type || "").trim() || "FSIC_BUSINESS";
 
   db.prepare(
     `UPDATE clients SET
       record_number = ?, id_number = ?, business_name = ?, owner_name = ?, mobile_number = ?,
+      address = ?, occupancy_type = ?, certificate_type = ?,
       io_date_issued = ?, notice_of_fsi = ?, inspection_team = ?, fsic_number = ?,
       fsic_date_issued = ?, expiration_date = ?, notes = ?, updated_at = ?
      WHERE id = ?`
@@ -94,6 +106,9 @@ export function update_client(db, id, input, todayStr) {
     (input.business_name || "").trim(),
     (input.owner_name || "").trim(),
     (input.mobile_number || "").trim(),
+    (input.address || "").trim(),
+    occType,
+    certType,
     ioDate,
     (input.notice_of_fsi || "").trim(),
     (input.inspection_team || "").trim(),
@@ -123,10 +138,14 @@ export function list_clients(db, filter = {}, todayStr) {
 
   const needle = (filter.search || "").trim().toLowerCase();
   const bucket = (filter.bucket || "").trim().toUpperCase();
+  const certType = (filter.certificate_type || "").trim().toUpperCase();
 
   return rows
     .map((r) => hydrateRecord(r, todayStr))
     .filter((rec) => {
+      if (certType && certType !== "ALL") {
+        if (rec.certificate_type.toUpperCase() !== certType) return false;
+      }
       if (needle) {
         const hit =
           rec.record_number.toLowerCase().includes(needle) ||
@@ -136,7 +155,9 @@ export function list_clients(db, filter = {}, todayStr) {
           rec.fsic_number.toLowerCase().includes(needle) ||
           rec.inspection_team.toLowerCase().includes(needle) ||
           rec.notice_of_fsi.toLowerCase().includes(needle) ||
-          rec.mobile_number.toLowerCase().includes(needle);
+          rec.mobile_number.toLowerCase().includes(needle) ||
+          rec.address.toLowerCase().includes(needle) ||
+          rec.occupancy_type.toLowerCase().includes(needle);
         if (!hit) return false;
       }
       if (bucket && bucket !== "ALL") {
@@ -223,6 +244,9 @@ export function seed_demo_clients(db, todayStr) {
       business_name: "Metro Hardware Corp.",
       owner_name: "Roberto Lim",
       mobile_number: "09185550199",
+      address: "142 Rizal Ave., Brgy. Poblacion",
+      occupancy_type: "Mercantile",
+      certificate_type: "FSIC_BUSINESS",
       io_date_issued: "2025-12-08",
       notice_of_fsi: "Comply-FSI",
       inspection_team: "FO2 Dizon / FO1 Ramos",
@@ -237,6 +261,9 @@ export function seed_demo_clients(db, todayStr) {
       business_name: "Golden Bakehouse & Cafe",
       owner_name: "Maria Santos",
       mobile_number: "09175550142",
+      address: "88 Mabini St., Commercial District",
+      occupancy_type: "Mercantile",
+      certificate_type: "FSIC_BUSINESS",
       io_date_issued: "2025-11-25",
       notice_of_fsi: "Passed",
       inspection_team: "SFO1 Bautista",
@@ -251,6 +278,9 @@ export function seed_demo_clients(db, todayStr) {
       business_name: "St. Jude Community Pharmacy",
       owner_name: "Angela Cruz",
       mobile_number: "09985550110",
+      address: "19 Bonifacio Blvd., Centro",
+      occupancy_type: "Business",
+      certificate_type: "FSIC_BUSINESS",
       io_date_issued: "2025-12-20",
       notice_of_fsi: "Passed",
       inspection_team: "FO3 Mendoza / FO1 Aquino",
@@ -265,6 +295,9 @@ export function seed_demo_clients(db, todayStr) {
       business_name: "Red Dragon Auto Supply",
       owner_name: "Carlos Tan",
       mobile_number: "09195550331",
+      address: "305 National Highway, Zone 4",
+      occupancy_type: "Storage",
+      certificate_type: "FSIC_OCCUPANCY",
       io_date_issued: "2025-11-10",
       notice_of_fsi: "Notice to Comply",
       inspection_team: "FO2 Dizon",
@@ -279,6 +312,9 @@ export function seed_demo_clients(db, todayStr) {
       business_name: "Sunrise Cold Storage Inc.",
       owner_name: "Elena Gomez",
       mobile_number: "09175550821",
+      address: "Lot 14 Industrial Park Rd.",
+      occupancy_type: "Storage",
+      certificate_type: "FSEC",
       io_date_issued: "2026-04-11",
       notice_of_fsi: "Passed",
       inspection_team: "SFO1 Bautista",

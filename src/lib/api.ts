@@ -149,13 +149,16 @@ function buildInitialClients(): ClientRecord[] {
       business_name: "Metro Hardware Corp.",
       owner_name: "Roberto Lim",
       mobile_number: "09185550199",
+      address: "142 Rizal Ave., Brgy. Poblacion",
+      occupancy_type: "Mercantile",
+      certificate_type: "FSIC_BUSINESS",
       io_date_issued: "2025-12-08",
       notice_of_fsi: "Comply-FSI",
       inspection_team: "FO2 Dizon / FO1 Ramos",
       fsic_number: "FSIC-25-0218",
       fsic_date_issued: "2025-12-12",
       expiration_date: null,
-      notes: "Main hardware warehouse on Rizal Ave.",
+      notes: "Main hardware warehouse on Rizal Ave. Extinguishers verified.",
     },
     {
       record_number: "#042",
@@ -163,13 +166,16 @@ function buildInitialClients(): ClientRecord[] {
       business_name: "Golden Bakehouse & Cafe",
       owner_name: "Maria Santos",
       mobile_number: "09175550142",
+      address: "88 Mabini St., Commercial District",
+      occupancy_type: "Mercantile",
+      certificate_type: "FSIC_BUSINESS",
       io_date_issued: "2025-11-25",
       notice_of_fsi: "Passed",
       inspection_team: "SFO1 Bautista",
       fsic_number: "FSIC-25-0192",
       fsic_date_issued: "2025-11-30",
       expiration_date: null,
-      notes: "2nd floor commercial kitchen.",
+      notes: "2nd floor commercial kitchen. LPG shutoff valve checked.",
     },
     {
       record_number: "#043",
@@ -177,6 +183,9 @@ function buildInitialClients(): ClientRecord[] {
       business_name: "St. Jude Community Pharmacy",
       owner_name: "Angela Cruz",
       mobile_number: "09985550110",
+      address: "19 Bonifacio Blvd., Centro",
+      occupancy_type: "Business",
+      certificate_type: "FSIC_BUSINESS",
       io_date_issued: "2025-12-20",
       notice_of_fsi: "Passed",
       inspection_team: "FO3 Mendoza / FO1 Aquino",
@@ -191,13 +200,16 @@ function buildInitialClients(): ClientRecord[] {
       business_name: "Red Dragon Auto Supply",
       owner_name: "Carlos Tan",
       mobile_number: "09195550331",
+      address: "305 National Highway, Zone 4",
+      occupancy_type: "Storage",
+      certificate_type: "FSIC_OCCUPANCY",
       io_date_issued: "2025-11-10",
       notice_of_fsi: "Notice to Comply",
       inspection_team: "FO2 Dizon",
       fsic_number: "FSIC-25-0155",
       fsic_date_issued: "2025-11-15",
       expiration_date: null,
-      notes: "Overdue renewal inspection.",
+      notes: "Overdue occupancy renewal inspection.",
     },
     {
       record_number: "#045",
@@ -205,13 +217,16 @@ function buildInitialClients(): ClientRecord[] {
       business_name: "Sunrise Cold Storage Inc.",
       owner_name: "Elena Gomez",
       mobile_number: "09175550821",
+      address: "Lot 14 Industrial Park Rd.",
+      occupancy_type: "Storage",
+      certificate_type: "FSEC",
       io_date_issued: "2026-04-11",
       notice_of_fsi: "Passed",
       inspection_team: "SFO1 Bautista",
-      fsic_number: "FSIC-26-0089",
+      fsic_number: "FSEC-26-0089",
       fsic_date_issued: "2026-04-15",
       expiration_date: null,
-      notes: "Active certificate.",
+      notes: "Building plan evaluation and FSEC clearance.",
     },
   ];
 
@@ -227,6 +242,9 @@ function buildInitialClients(): ClientRecord[] {
       business_name: s.business_name,
       owner_name: s.owner_name,
       mobile_number: s.mobile_number,
+      address: s.address || "",
+      occupancy_type: s.occupancy_type || "Business",
+      certificate_type: s.certificate_type || "FSIC_BUSINESS",
       io_date_issued: s.io_date_issued,
       notice_of_fsi: s.notice_of_fsi,
       inspection_team: s.inspection_team,
@@ -300,6 +318,7 @@ export async function listClients(
   }
   const needle = (filter.search || "").trim().toLowerCase();
   const bucket = (filter.bucket || "").trim().toUpperCase();
+  const certType = (filter.certificate_type || "").trim().toUpperCase();
 
   return [...mockStore.clients]
     .sort((a, b) => {
@@ -309,6 +328,11 @@ export async function listClients(
       return a.expiration_date.localeCompare(b.expiration_date);
     })
     .filter((rec) => {
+      if (certType && certType !== "ALL") {
+        if ((rec.certificate_type || "FSIC_BUSINESS").toUpperCase() !== certType) {
+          return false;
+        }
+      }
       if (needle) {
         const hit =
           rec.record_number.toLowerCase().includes(needle) ||
@@ -318,7 +342,9 @@ export async function listClients(
           rec.fsic_number.toLowerCase().includes(needle) ||
           rec.inspection_team.toLowerCase().includes(needle) ||
           rec.notice_of_fsi.toLowerCase().includes(needle) ||
-          rec.mobile_number.toLowerCase().includes(needle);
+          rec.mobile_number.toLowerCase().includes(needle) ||
+          (rec.address || "").toLowerCase().includes(needle) ||
+          (rec.occupancy_type || "").toLowerCase().includes(needle);
         if (!hit) return false;
       }
       if (bucket && bucket !== "ALL") {
@@ -361,6 +387,10 @@ export async function createClient(input: ClientInput): Promise<ClientRecord> {
     business_name: input.business_name.trim(),
     owner_name: input.owner_name.trim(),
     mobile_number: input.mobile_number.trim(),
+    address: (input.address || "").trim(),
+    occupancy_type: (input.occupancy_type || "Business").trim() || "Business",
+    certificate_type:
+      (input.certificate_type || "FSIC_BUSINESS").trim() || "FSIC_BUSINESS",
     io_date_issued: input.io_date_issued?.trim() || null,
     notice_of_fsi: input.notice_of_fsi.trim(),
     inspection_team: input.inspection_team.trim(),
@@ -409,6 +439,18 @@ export async function updateClient(
     business_name: input.business_name.trim(),
     owner_name: input.owner_name.trim(),
     mobile_number: input.mobile_number.trim(),
+    address:
+      input.address !== undefined
+        ? input.address.trim()
+        : mockStore.clients[idx].address || "",
+    occupancy_type:
+      input.occupancy_type?.trim() ||
+      mockStore.clients[idx].occupancy_type ||
+      "Business",
+    certificate_type:
+      input.certificate_type?.trim() ||
+      mockStore.clients[idx].certificate_type ||
+      "FSIC_BUSINESS",
     io_date_issued: input.io_date_issued?.trim() || null,
     notice_of_fsi: input.notice_of_fsi.trim(),
     inspection_team: input.inspection_team.trim(),

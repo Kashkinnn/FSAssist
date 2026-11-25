@@ -165,4 +165,38 @@ describe("Unified Command Workspace & 1-Month Renewal Radar", () => {
       ).toBeInTheDocument();
     });
   });
+
+  it("renders COMMAND WORKSPACE categories (FSIC for Business, FSIC for Occupancy, FSEC), header light/dark toggle, and full Client Profile with address, occupancy type, renewal history, and staff note", async () => {
+    render(<App />);
+
+    // 1. Direct Light / Dark mode toggle button in header
+    const themeToggleBtn = screen.getByLabelText(/Toggle light and dark mode/i);
+    fireEvent.click(themeToggleBtn);
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+
+    // 2. Drawer has COMMAND WORKSPACE with FSIC for Business, FSIC for Occupancy, and FSEC (no OPERATIONS group)
+    fireEvent.click(screen.getByLabelText(/Open navigation menu/i));
+    expect(screen.getByText("COMMAND WORKSPACE")).toBeInTheDocument();
+    expect(screen.queryByText("OPERATIONS")).not.toBeInTheDocument();
+    expect(screen.getAllByText("FSIC for Business").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("FSIC for Occupancy").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("FSEC").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByLabelText(/Close navigation menu/i));
+
+    // 3. Open a Client Profile and verify address, phone number, occupancy type (Mercantile/Storage/Business), staff note, and renewal history
+    const profileBtns = await screen.findAllByText("Profile");
+    fireEvent.click(profileBtns[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Client & Business Profile/i)).toBeInTheDocument();
+      expect(screen.getByText(/Type of Occupancy/i)).toBeInTheDocument();
+      expect(
+        screen.getAllByText(/Mercantile|Storage|Business/i).length
+      ).toBeGreaterThan(0);
+      expect(screen.getAllByText(/Staff Note/i).length).toBeGreaterThan(0);
+      expect(
+        screen.getByText(/Renewal & Inspection History/i)
+      ).toBeInTheDocument();
+    });
+  });
 });

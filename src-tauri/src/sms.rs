@@ -153,6 +153,7 @@ pub async fn get_due_30d_clients(
         ClientFilter {
             search: None,
             bucket: Some("EXPIRING_30D".to_string()),
+            certificate_type: None,
         },
         today,
     )

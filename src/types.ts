@@ -10,6 +10,14 @@ export type ReminderStatus =
   | "MANUAL_SENT"
   | "RENEWED";
 
+export type OccupancyType = "Mercantile" | "Storage" | "Business" | string;
+
+export type CertificateType =
+  | "FSIC_BUSINESS"
+  | "FSIC_OCCUPANCY"
+  | "FSEC"
+  | string;
+
 export interface ClientRecord {
   id: number;
   record_number: string;
@@ -17,6 +25,9 @@ export interface ClientRecord {
   business_name: string;
   owner_name: string;
   mobile_number: string;
+  address?: string;
+  occupancy_type?: OccupancyType;
+  certificate_type?: CertificateType;
   io_date_issued: string | null;
   notice_of_fsi: string;
   inspection_team: string;
@@ -39,6 +50,9 @@ export interface ClientInput {
   business_name: string;
   owner_name: string;
   mobile_number: string;
+  address?: string;
+  occupancy_type?: OccupancyType;
+  certificate_type?: CertificateType;
   io_date_issued: string | null;
   notice_of_fsi: string;
   inspection_team: string;
@@ -72,6 +86,7 @@ export interface RenewalHistoryEntry {
 export interface ClientFilter {
   search?: string;
   bucket?: string;
+  certificate_type?: string;
 }
 
 export type LicenseState =

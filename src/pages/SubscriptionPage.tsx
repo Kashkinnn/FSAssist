@@ -169,8 +169,9 @@ export function SubscriptionPage() {
             </div>
 
             <div className="rounded-lg border border-accent/30 bg-accent/5 p-3">
-              <div className="font-bold text-fg">
-                Monthly Pro Subscription Features (🔒 PRO)
+              <div className="flex items-center gap-1.5 font-bold text-fg">
+                <Lock className="h-3.5 w-3.5 text-accent" />
+                <span>Monthly Pro Subscription Features (PRO)</span>
               </div>
               <ul className="mt-1.5 space-y-1 text-muted">
                 <li className="flex items-center gap-1.5">

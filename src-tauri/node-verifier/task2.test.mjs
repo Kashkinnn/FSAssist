@@ -29,12 +29,22 @@ test("client CRUD, search/bucket filters, and renewal history archiving with rem
       fsic_number: "FSIC-25-0218",
       fsic_date_issued: "2025-12-12",
       expiration_date: null,
-      notes: "",
+      address: "142 Rizal Ave., Brgy. Poblacion",
+      occupancy_type: "Mercantile",
+      certificate_type: "FSIC_BUSINESS",
+      notes: "Staff note: 2 fire extinguishers inspected near main entrance.",
     },
     today
   );
 
   assert.equal(created.expiration_date, "2026-12-12");
+  assert.equal(created.address, "142 Rizal Ave., Brgy. Poblacion");
+  assert.equal(created.occupancy_type, "Mercantile");
+  assert.equal(created.certificate_type, "FSIC_BUSINESS");
+  assert.equal(
+    created.notes,
+    "Staff note: 2 fire extinguishers inspected near main entrance."
+  );
   assert.equal(created.days_left, 17);
   assert.equal(created.expiry_bucket, "ExpiringSoon30d");
 
