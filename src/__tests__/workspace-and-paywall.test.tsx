@@ -6,7 +6,15 @@ import { ThemeProvider } from "../theme";
 import { ToastProvider } from "../components/ui";
 import { WorkspacePage } from "../pages/WorkspacePage";
 import { App } from "../App";
-import { resetMockBackendState } from "../lib/api";
+import {
+  createClient,
+  exportClientsCsv,
+  exportClientsXlsx,
+  importSpreadsheet,
+  previewSpreadsheet,
+  resetMockBackendState,
+  updateClient,
+} from "../lib/api";
 
 describe("Unified Command Workspace & 1-Month Renewal Radar", () => {
   beforeEach(() => {
@@ -93,6 +101,68 @@ describe("Unified Command Workspace & 1-Month Renewal Radar", () => {
     await waitFor(() => {
       expect(screen.getByLabelText(/Map Business Name/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/Map FSIC Date Issued/i)).toBeInTheDocument();
+    });
+  });
+
+  it("allows exporting CSV and XLSX on Free tier, while blocking import, add new client, and edit client until Pro is activated", async () => {
+    // Exporting CSV and XLSX must both work without a Pro subscription
+    await expect(exportClientsCsv()).resolves.toBeGreaterThan(0);
+    await expect(exportClientsXlsx()).resolves.toBeGreaterThan(0);
+
+    // Adding a client, editing a client, and importing spreadsheets must be blocked on Free tier
+    await expect(
+      createClient({
+        record_number: "#099",
+        id_number: "ID-999",
+        business_name: "Blocked Biz",
+        owner_name: "Blocked Owner",
+        mobile_number: "09175550999",
+        io_date_issued: null,
+        notice_of_fsi: "Passed",
+        inspection_team: "Team A",
+        fsic_number: "FSIC-999",
+        fsic_date_issued: null,
+        expiration_date: null,
+        notes: "",
+      })
+    ).rejects.toThrow(/PRO subscription required/i);
+
+    await expect(
+      updateClient(1, {
+        record_number: "#041",
+        id_number: "ID-2025-881",
+        business_name: "Edited Biz",
+        owner_name: "Roberto Lim",
+        mobile_number: "09185550199",
+        io_date_issued: "2025-12-08",
+        notice_of_fsi: "Passed",
+        inspection_team: "FO2 Dizon",
+        fsic_number: "FSIC-25-0218",
+        fsic_date_issued: "2025-12-12",
+        expiration_date: "2026-12-12",
+        notes: "",
+      })
+    ).rejects.toThrow(/PRO subscription required/i);
+
+    const preview = await previewSpreadsheet(
+      "Number,ID Number,IO Date Issued,Notice of FSI,Inspection Team,FSIC Number,FSIC Date Issued,Name of Owner/Representative,Business Name,Mobile Number\n#050,ID-500,2025-12-01,Passed,Team A,FSIC-500,2025-12-10,Owner,Biz,09171234567"
+    );
+    await expect(
+      importSpreadsheet(
+        "Number,ID Number,IO Date Issued,Notice of FSI,Inspection Team,FSIC Number,FSIC Date Issued,Name of Owner/Representative,Business Name,Mobile Number\n#050,ID-500,2025-12-01,Passed,Team A,FSIC-500,2025-12-10,Owner,Biz,09171234567",
+        preview.suggested_mapping,
+        "SkipDuplicates"
+      )
+    ).rejects.toThrow(/PRO subscription required/i);
+
+    // Clicking "+ New Client Record" or "Edit" in Workspace UI while Free opens the Paywall modal
+    render(<App />);
+    const newClientBtn = await screen.findByText(/New Client Record/i);
+    fireEvent.click(newClientBtn);
+    await waitFor(() => {
+      expect(
+        screen.getByText(/FSAssist Pro Subscription Required/i)
+      ).toBeInTheDocument();
     });
   });
 });

@@ -150,7 +150,7 @@ export function SubscriptionPage() {
                 <li className="flex items-center gap-1.5">
                   <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                   <span>
-                    Local SQLite Client Registry CRUD &amp; Instant Search
+                    Read-Only Client Registry Viewing &amp; Instant Search
                   </span>
                 </li>
                 <li className="flex items-center gap-1.5">
@@ -162,7 +162,7 @@ export function SubscriptionPage() {
                 <li className="flex items-center gap-1.5">
                   <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                   <span>
-                    Excel (.xlsx / .csv) Import &amp; Raw .CSV Data Backup Export
+                    Full Excel (.XLSX) &amp; Raw .CSV Data Export (Unblocked)
                   </span>
                 </li>
               </ul>
@@ -176,22 +176,20 @@ export function SubscriptionPage() {
                 <li className="flex items-center gap-1.5">
                   <CheckCircle2 className="h-3.5 w-3.5 text-accent" />
                   <span>
+                    <strong>Add New Clients &amp; Edit / Renew Records</strong>
+                  </span>
+                </li>
+                <li className="flex items-center gap-1.5">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-accent" />
+                  <span>
+                    <strong>Import Excel (.xlsx / .csv) Spreadsheets</strong>
+                  </span>
+                </li>
+                <li className="flex items-center gap-1.5">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-accent" />
+                  <span>
                     <strong>1-Month Auto-Texting Engine</strong> via Station
                     Unli-Text SIM (Android Phone Bridge &amp; USB GSM Modem)
-                  </span>
-                </li>
-                <li className="flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-accent" />
-                  <span>
-                    <strong>One-Click Batch SMS Reminders</strong> with
-                    per-cycle spam prevention &amp; 5s SIM fair-use throttling
-                  </span>
-                </li>
-                <li className="flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-accent" />
-                  <span>
-                    <strong>Formatted BFP .XLSX Reports</strong> &amp; Printable
-                    Official 1-Month Renewal Notices
                   </span>
                 </li>
               </ul>

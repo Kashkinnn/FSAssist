@@ -56,12 +56,24 @@ export function ExcelPage() {
 
   const handleImport = async () => {
     if (!mapping) return;
-    const summary = await importSpreadsheet(csvContent, mapping, strategy);
-    pushToast(
-      "success",
-      `Import complete: ${summary.imported_new} added, ${summary.updated_existing} updated, ${summary.skipped_duplicates} skipped.`
-    );
-    navigate("/");
+    if (!subscription?.is_pro_active) {
+      pushToast(
+        "error",
+        "Pro subscription required to import spreadsheets."
+      );
+      navigate("/subscription");
+      return;
+    }
+    try {
+      const summary = await importSpreadsheet(csvContent, mapping, strategy);
+      pushToast(
+        "success",
+        `Import complete: ${summary.imported_new} added, ${summary.updated_existing} updated, ${summary.skipped_duplicates} skipped.`
+      );
+      navigate("/");
+    } catch (err) {
+      pushToast("error", (err as Error).message);
+    }
   };
 
   const handleExportCsv = async () => {
@@ -73,23 +85,11 @@ export function ExcelPage() {
   };
 
   const handleExportXlsx = async () => {
-    if (!subscription?.is_pro_active) {
-      pushToast(
-        "error",
-        "Pro subscription required for formatted .xlsx BFP workbook export."
-      );
-      navigate("/subscription");
-      return;
-    }
-    try {
-      const count = await exportClientsXlsx();
-      pushToast(
-        "success",
-        `Exported ${count} record(s) to formatted BFP_FSIC_Report.xlsx`
-      );
-    } catch (err) {
-      pushToast("error", (err as Error).message);
-    }
+    const count = await exportClientsXlsx();
+    pushToast(
+      "success",
+      `Exported ${count} record(s) to formatted BFP_FSIC_Report.xlsx`
+    );
   };
 
   return (
@@ -110,7 +110,10 @@ export function ExcelPage() {
             <h2 className="font-display text-sm font-bold text-fg">
               1. Import Station Spreadsheet (.xlsx / .csv)
             </h2>
-            <Badge variant="success">Always Free</Badge>
+            <Badge variant={subscription?.is_pro_active ? "success" : "warn"}>
+              {!subscription?.is_pro_active && <Lock className="h-3 w-3" />}
+              <span>PRO</span>
+            </Badge>
           </div>
 
           <div className="space-y-2 text-xs">
@@ -207,6 +210,9 @@ export function ExcelPage() {
                 <Button size="sm" variant="primary" onClick={handleImport}>
                   <FileSpreadsheet className="h-3.5 w-3.5" />
                   <span>Confirm &amp; Import {preview.total_rows} Record(s)</span>
+                  {!subscription?.is_pro_active && (
+                    <Lock className="h-3.5 w-3.5" />
+                  )}
                 </Button>
               </div>
             </div>
@@ -218,8 +224,8 @@ export function ExcelPage() {
             2. Export Station Records
           </h2>
           <p className="text-xs text-muted">
-            Your data stays 100% local. Raw CSV backups are always free, while
-            styled multi-column BFP Excel workbooks are unlocked with Pro.
+            Your data stays 100% local. Both raw CSV backups and formatted BFP
+            Excel (.xlsx) exports are always unlocked and free.
           </p>
 
           <div className="space-y-2.5">
@@ -232,7 +238,7 @@ export function ExcelPage() {
                 <Download className="h-4 w-4" />
                 <span>Export All to Raw .CSV</span>
               </span>
-              <Badge variant="neutral">FREE</Badge>
+              <Badge variant="success">FREE</Badge>
             </Button>
 
             <Button
@@ -244,10 +250,7 @@ export function ExcelPage() {
                 <FileSpreadsheet className="h-4 w-4" />
                 <span>Export BFP Formatted .XLSX</span>
               </span>
-              <span className="flex items-center gap-1 text-xs">
-                {!subscription?.is_pro_active && <Lock className="h-3 w-3" />}
-                <span>PRO</span>
-              </span>
+              <Badge variant="success">FREE</Badge>
             </Button>
           </div>
         </Card>

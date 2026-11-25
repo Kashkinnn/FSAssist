@@ -205,14 +205,15 @@ FSAssist uses Co-Teach's **3-Tier Vertical Shell** (`Layout.tsx` & `TitleBar.tsx
 
 ### 5.7 Monthly Subscription Paywall & Offline License Architecture
 
-- **What is Always Available (Free / Expired State):**
-  - Viewing and searching all client records.
-  - Creating/editing client records manually and viewing the 1-Month Countdown list on screen.
-  - **Importing existing `.xlsx` / `.csv` sheets and exporting raw `.csv` backups** (*Builder Call:* Keeping Excel import open even before activation lets a new or expired station load their spreadsheet and immediately see how many businesses are expiring in ≤30 days, creating the "aha!" prompt to subscribe to Pro to auto-text them—while raw `.csv` export guarantees they are never locked out of their data).
+- **What is Always Available (Free / Expired Read-Only State):**
+  - Viewing and searching all existing client records.
+  - Viewing the 1-Month Countdown Radar on screen.
+  - **Exporting data to both `.csv` and formatted `.xlsx`** (exporting is never blocked behind the paywall, guaranteeing the station is never held hostage from their own data).
 - **What is Gated Behind the Monthly Pro Paywall (`🔒 PRO`):**
-  1. **Auto-Texting Engine** (Automatic background 1-month SMS reminders, one-click Batch SMS dispatch, and single-click SMS reminders).
-  2. **Formatted `.xlsx` Management Report Exports** (styled multi-column BFP summary workbooks).
-  3. **One-Click Printable Renewal Notice / FSI Summary Sheet Generation.**
+  1. **Adding New Clients** (`+ New Client Record` / `cmd_create_client`).
+  2. **Editing & Renewing Clients** (`Edit` / `cmd_update_client` and `Renew` / `cmd_renew_client`).
+  3. **Importing Spreadsheets** (`.xlsx` and `.csv` bulk import / `cmd_import_spreadsheet`).
+  4. **Auto-Texting Engine** (Automatic background 1-month SMS reminders, one-click Batch SMS dispatch, and single-click SMS reminders).
 - **How Offline License Keys Work (Ready Now, Webhook-Ready Later):**
   - The app embeds an **Ed25519 Public Key** inside the compiled Rust binary.
   - You (the vendor) hold the **Ed25519 Private Key** via a companion CLI utility included in the repository (`tools/license-gen`).

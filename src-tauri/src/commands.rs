@@ -36,6 +36,7 @@ pub async fn cmd_create_client(
     state: State<'_, AppDb>,
     input: ClientInput,
 ) -> Result<ClientRecord, String> {
+    require_pro_license(&state.0, Utc::now()).await?;
     let today = Utc::now().date_naive();
     create_client(&state.0, input, today).await
 }
@@ -46,6 +47,7 @@ pub async fn cmd_update_client(
     id: i64,
     input: ClientInput,
 ) -> Result<ClientRecord, String> {
+    require_pro_license(&state.0, Utc::now()).await?;
     let today = Utc::now().date_naive();
     update_client(&state.0, id, input, today).await
 }
@@ -61,6 +63,7 @@ pub async fn cmd_renew_client(
     id: i64,
     input: RenewClientInput,
 ) -> Result<ClientRecord, String> {
+    require_pro_license(&state.0, Utc::now()).await?;
     let today = Utc::now().date_naive();
     renew_client(&state.0, id, input, today).await
 }
@@ -103,6 +106,7 @@ pub async fn cmd_import_spreadsheet(
     mapping: ColumnMapping,
     strategy: DuplicateStrategy,
 ) -> Result<ImportSummary, String> {
+    require_pro_license(&state.0, Utc::now()).await?;
     let today = Utc::now().date_naive();
     let resolved = resolve_path_or_inline_csv(&path)?;
     import_spreadsheet(&state.0, &resolved, mapping, strategy, today).await
@@ -125,7 +129,6 @@ pub async fn cmd_export_xlsx(
     path: String,
     filter: Option<ClientFilter>,
 ) -> Result<usize, String> {
-    require_pro_license(&state.0, Utc::now()).await?;
     let today = Utc::now().date_naive();
     let records = list_clients(&state.0, filter.unwrap_or_default(), today).await?;
     export_clients_xlsx(&records, &PathBuf::from(path))

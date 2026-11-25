@@ -346,6 +346,9 @@ export async function createClient(input: ClientInput): Promise<ClientRecord> {
     notifyListeners();
     return res;
   }
+  if (!mockStore.subscription.is_pro_active) {
+    throw new Error("PRO subscription required to add new clients.");
+  }
   const now = new Date().toISOString();
   const exp =
     input.expiration_date?.trim() ||
@@ -389,6 +392,9 @@ export async function updateClient(
     });
     notifyListeners();
     return res;
+  }
+  if (!mockStore.subscription.is_pro_active) {
+    throw new Error("PRO subscription required to edit client records.");
   }
   const idx = mockStore.clients.findIndex((c) => c.id === id);
   if (idx === -1) throw new Error(`Client not found: ${id}`);
@@ -441,6 +447,9 @@ export async function renewClient(
     });
     notifyListeners();
     return res;
+  }
+  if (!mockStore.subscription.is_pro_active) {
+    throw new Error("PRO subscription required to edit or renew client records.");
   }
   const idx = mockStore.clients.findIndex((c) => c.id === id);
   if (idx === -1) throw new Error(`Client not found: ${id}`);
@@ -764,6 +773,9 @@ export async function importSpreadsheet(
     notifyListeners();
     return res;
   }
+  if (!mockStore.subscription.is_pro_active) {
+    throw new Error("PRO subscription required to import spreadsheets.");
+  }
   const lines = pathOrContent
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -829,11 +841,6 @@ export async function exportClientsXlsx(
 ): Promise<number> {
   if (isTauriRuntime()) {
     return tauriInvoke<number>("cmd_export_xlsx", { path, filter });
-  }
-  if (!mockStore.subscription.is_pro_active) {
-    throw new Error(
-      "PRO subscription required for formatted .xlsx BFP workbook export."
-    );
   }
   const records = await listClients(filter || {});
   return records.length;

@@ -228,12 +228,17 @@ export function WorkspacePage() {
             variant="primary"
             size="sm"
             onClick={() => {
+              if (!subscription?.is_pro_active) {
+                setPaywallOpen(true);
+                return;
+              }
               setEditingClient(null);
               setClientModalOpen(true);
             }}
           >
             <Plus className="h-4 w-4" />
             <span>New Client Record</span>
+            {!subscription?.is_pro_active && <Lock className="h-3.5 w-3.5" />}
           </Button>
         </div>
       </div>
@@ -327,7 +332,13 @@ export function WorkspacePage() {
                     <Button
                       size="sm"
                       variant="primary"
-                      onClick={() => setRenewTarget(client)}
+                      onClick={() => {
+                        if (!subscription?.is_pro_active) {
+                          setPaywallOpen(true);
+                          return;
+                        }
+                        setRenewTarget(client);
+                      }}
                     >
                       <RefreshCw className="h-3 w-3" />
                       <span>Renew</span>
@@ -494,7 +505,13 @@ export function WorkspacePage() {
                           size="sm"
                           variant="ghost"
                           title="Renew FSIC"
-                          onClick={() => setRenewTarget(client)}
+                          onClick={() => {
+                            if (!subscription?.is_pro_active) {
+                              setPaywallOpen(true);
+                              return;
+                            }
+                            setRenewTarget(client);
+                          }}
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
                           <span>Renew</span>
@@ -504,6 +521,10 @@ export function WorkspacePage() {
                           variant="ghost"
                           title="Edit Record"
                           onClick={() => {
+                            if (!subscription?.is_pro_active) {
+                              setPaywallOpen(true);
+                              return;
+                            }
                             setEditingClient(client);
                             setClientModalOpen(true);
                           }}
@@ -578,20 +599,22 @@ export function WorkspacePage() {
         open={paywallOpen}
         onClose={() => setPaywallOpen(false)}
         title="FSAssist Pro Subscription Required"
-        description="Auto-Texting via the station's unli-text SIM is a Pro monthly subscription feature."
+        description="Adding, editing, importing client records, and Auto-Texting require an active monthly Pro subscription."
       >
         <div className="space-y-4 text-xs">
           <div className="rounded-xl border border-warn/30 bg-warn/10 p-3 text-fg">
             <div className="font-semibold">
-              Unlock Automated 1-Month Renewal Texting
+              Unlock Client Record Editing, Excel Imports &amp; Auto-Texting
             </div>
             <p className="mt-1 text-muted">
-              Your client records and 1-Month Countdown Radar are always
-              available locally. Activate your station&apos;s monthly{" "}
+              Viewing existing records, the 1-Month Countdown Radar, and
+              exporting to .CSV or .XLSX are always free. Activate your
+              station&apos;s monthly{" "}
               <code className="font-mono font-semibold text-fg">
                 FSA-PRO-...
               </code>{" "}
-              license key to dispatch automatic and one-click SMS reminders.
+              license key to add new clients, edit records, import spreadsheets,
+              and dispatch automated SMS reminders.
             </p>
           </div>
           <div className="flex justify-end gap-2">
