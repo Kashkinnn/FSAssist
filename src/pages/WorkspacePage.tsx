@@ -90,6 +90,9 @@ export function WorkspacePage({
 
   const [allClients, setAllClients] = useState<ClientRecord[]>([]);
   const [filteredClients, setFilteredClients] = useState<ClientRecord[]>([]);
+  const [attentionCounts, setAttentionCounts] = useState<Record<string, number>>(
+    {}
+  );
   const [search, setSearch] = useState("");
   const [activeBucket, setActiveBucket] = useState<string>("ALL");
   const [subscription, setSubscription] = useState<SubscriptionStatus | null>(
@@ -107,7 +110,8 @@ export function WorkspacePage({
   const [showOverdueInRadar, setShowOverdueInRadar] = useState(false);
 
   const loadData = async () => {
-    const [all, filtered, sub, smsCfg] = await Promise.all([
+    const [allAcrossStation, all, filtered, sub, smsCfg] = await Promise.all([
+      listClients({}),
       listClients({ certificate_type: certificateType }),
       listClients({
         search,
@@ -117,6 +121,21 @@ export function WorkspacePage({
       getSubscriptionStatus(),
       getSmsConfig(),
     ]);
+    const counts: Record<string, number> = {
+      FSIC_BUSINESS: 0,
+      FSIC_OCCUPANCY: 0,
+      FSEC: 0,
+    };
+    for (const c of allAcrossStation) {
+      if (
+        c.expiry_bucket === "ExpiringSoon30d" ||
+        c.expiry_bucket === "Overdue"
+      ) {
+        const key = (c.certificate_type || "FSIC_BUSINESS").toUpperCase();
+        counts[key] = (counts[key] || 0) + 1;
+      }
+    }
+    setAttentionCounts(counts);
     setAllClients(all);
     setFilteredClients(filtered);
     setSubscription(sub);
@@ -278,7 +297,12 @@ export function WorkspacePage({
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
-                <span>{tab.label}</span>
+                <span>
+                  {tab.label}
+                  {(attentionCounts[tab.code] || 0) > 0
+                    ? ` (${attentionCounts[tab.code]})`
+                    : ""}
+                </span>
               </Link>
             );
           })}

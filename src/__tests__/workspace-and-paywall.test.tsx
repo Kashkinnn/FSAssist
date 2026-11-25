@@ -187,9 +187,10 @@ describe("Unified Command Workspace & 1-Month Renewal Radar", () => {
     fireEvent.click(screen.getByLabelText(/Open navigation menu/i));
     expect(screen.getByText("COMMAND WORKSPACE")).toBeInTheDocument();
     expect(screen.queryByText("OPERATIONS")).not.toBeInTheDocument();
-    expect(screen.getAllByText("FSIC for Business").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("FSIC for Occupancy").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/FSIC for Business/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/FSIC for Occupancy/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText("FSEC").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Audit History & Logs/i)).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText(/Close navigation menu/i));
 
     // 3. Open a Client Profile and verify address, phone number, occupancy type (Mercantile/Storage/Business), staff note, and renewal history

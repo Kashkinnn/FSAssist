@@ -1,4 +1,5 @@
 import {
+  AuditLogEntry,
   BatchSmsResult,
   ClientFilter,
   ClientInput,
@@ -137,6 +138,7 @@ interface LocalStoreState {
   clients: ClientRecord[];
   history: RenewalHistoryEntry[];
   smsLogs: SmsLogEntry[];
+  auditLogs: AuditLogEntry[];
   smsConfig: SmsConfig;
   subscription: SubscriptionStatus;
   stationLocation: string;
@@ -270,6 +272,16 @@ function createFreshStore(): LocalStoreState {
     clients: buildInitialClients(),
     history: [],
     smsLogs: [],
+    auditLogs: [
+      {
+        id: 1,
+        action_type: "SYSTEM_INIT",
+        entity_type: "SYSTEM",
+        entity_label: "FSAssist Local Database",
+        details: "Initialized local station SQLite workspace with initial records.",
+        created_at: new Date().toISOString(),
+      },
+    ],
     smsConfig: {
       mode: "Simulator",
       auto_send_enabled: false,
@@ -312,6 +324,26 @@ export function subscribeStateChange(cb: () => void): () => void {
 
 function notifyListeners() {
   listeners.forEach((cb) => cb());
+}
+
+function appendAuditLog(
+  action_type: string,
+  entity_type: string,
+  entity_label: string,
+  details: string
+) {
+  mockStore.auditLogs.unshift({
+    id: mockStore.auditLogs.length + 1,
+    action_type,
+    entity_type,
+    entity_label,
+    details,
+    created_at: new Date().toISOString(),
+  });
+}
+
+export async function listAuditLogs(): Promise<AuditLogEntry[]> {
+  return [...mockStore.auditLogs];
 }
 
 export function resetMockBackendState() {
@@ -416,6 +448,12 @@ export async function createClient(input: ClientInput): Promise<ClientRecord> {
     updated_at: now,
   };
   mockStore.clients.push(created);
+  appendAuditLog(
+    "CREATE_CLIENT",
+    "CLIENT",
+    created.business_name,
+    `Created ${created.certificate_type} record ${created.record_number} (ID: ${created.id_number}, Occupancy: ${created.occupancy_type}).`
+  );
   notifyListeners();
   return created;
 }
@@ -473,6 +511,12 @@ export async function updateClient(
     updated_at: new Date().toISOString(),
   };
   mockStore.clients[idx] = updated;
+  appendAuditLog(
+    "UPDATE_CLIENT",
+    "CLIENT",
+    updated.business_name,
+    `Updated client details / remarks for ${updated.record_number} (FSIC: ${updated.fsic_number || "N/A"}).`
+  );
   notifyListeners();
   return updated;
 }
@@ -483,7 +527,16 @@ export async function deleteClient(id: number): Promise<void> {
     notifyListeners();
     return;
   }
+  const target = mockStore.clients.find((c) => c.id === id);
   mockStore.clients = mockStore.clients.filter((c) => c.id !== id);
+  if (target) {
+    appendAuditLog(
+      "DELETE_CLIENT",
+      "CLIENT",
+      target.business_name,
+      `Deleted client record ${target.record_number} (ID: ${target.id_number}).`
+    );
+  }
   notifyListeners();
 }
 
@@ -539,6 +592,12 @@ export async function renewClient(
     updated_at: now,
   };
   mockStore.clients[idx] = renewed;
+  appendAuditLog(
+    "RENEW_CLIENT",
+    "CLIENT",
+    renewed.business_name,
+    `Renewed certificate to ${renewed.fsic_number} (Expires: ${renewed.expiration_date}); previous cycle archived.`
+  );
   notifyListeners();
   return renewed;
 }
@@ -629,6 +688,12 @@ export async function activateDemoProLicense(
     status_state: "ProActive",
     message: "30-Day Free Trial Active (30 days remaining)",
   };
+  appendAuditLog(
+    "ACTIVATE_TRIAL",
+    "SUBSCRIPTION",
+    mockStore.subscription.station_name,
+    `Activated one-time 30-day free trial (Expires: ${mockStore.subscription.expires_at}).`
+  );
   notifyListeners();
   return { ...mockStore.subscription };
 }
@@ -716,6 +781,12 @@ export async function sendSingleSms(
       client.expiry_bucket === "ExpiringSoon30d" ? "SENT_30D" : "MANUAL_SENT";
     client.last_reminded_at = now;
   }
+  appendAuditLog(
+    "SEND_SMS",
+    "SMS",
+    client.business_name,
+    `Dispatched SMS to ${client.mobile_number || "N/A"} (${entry.status}).`
+  );
   notifyListeners();
   return entry;
 }
@@ -916,6 +987,12 @@ export async function saveStationLocation(location: string): Promise<string> {
   } catch {
     // ignore
   }
+  appendAuditLog(
+    "UPDATE_STATION_LOCATION",
+    "SETTINGS",
+    cleaned,
+    `Updated station header location to "FSAssist - ${cleaned}".`
+  );
   notifyListeners();
   return cleaned;
 }

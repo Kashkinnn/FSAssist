@@ -7,6 +7,7 @@ import { WorkspacePage } from "./pages/WorkspacePage";
 import { SmsPage } from "./pages/SmsPage";
 import { ExcelPage } from "./pages/ExcelPage";
 import { ReportsPage } from "./pages/ReportsPage";
+import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { SubscriptionPage } from "./pages/SubscriptionPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
@@ -32,6 +33,7 @@ export function App() {
               <Route path="/sms" element={<SmsPage />} />
               <Route path="/excel" element={<ExcelPage />} />
               <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/audit-logs" element={<AuditLogsPage />} />
               <Route path="/subscription" element={<SubscriptionPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Routes>

@@ -194,3 +194,13 @@ export interface ImportSummary {
   skipped_duplicates: number;
   errors: string[];
 }
+
+export interface AuditLogEntry {
+  id: number;
+  action_type: string;
+  entity_type: string;
+  entity_label: string;
+  details: string;
+  created_at: string;
+}
+

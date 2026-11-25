@@ -11,20 +11,21 @@ import {
   KeyRound,
   Menu,
   MessageSquareText,
-  Monitor,
   Moon,
   Printer,
+  ScrollText,
   Settings,
   Sun,
   Warehouse,
   X,
 } from "lucide-react";
 import { TitleBar } from "./TitleBar";
-import { ThemeMode, useTheme } from "../theme";
+import { useTheme } from "../theme";
 import {
   getSmsConfig,
   getStationLocation,
   getSubscriptionStatus,
+  listClients,
   subscribeStateChange,
 } from "../lib/api";
 import { SmsConfig, SubscriptionStatus } from "../types";
@@ -36,16 +37,19 @@ const NAV_SECTIONS = [
       {
         to: "/",
         label: "FSIC for Business",
+        certCode: "FSIC_BUSINESS",
         icon: Building2,
       },
       {
         to: "/fsic-occupancy",
         label: "FSIC for Occupancy",
+        certCode: "FSIC_OCCUPANCY",
         icon: Warehouse,
       },
       {
         to: "/fsec",
         label: "FSEC",
+        certCode: "FSEC",
         icon: FileCheck2,
       },
     ],
@@ -69,6 +73,11 @@ const NAV_SECTIONS = [
         label: "Print Notices & Reports",
         icon: Printer,
         proBadge: true,
+      },
+      {
+        to: "/audit-logs",
+        label: "Audit History & Logs",
+        icon: ScrollText,
       },
     ],
   },
@@ -96,6 +105,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/sms": "Auto-Texting & SMS Logs",
   "/excel": "Excel Import & Export",
   "/reports": "Print Notices & Reports",
+  "/audit-logs": "Audit History & Logs",
   "/subscription": "Subscription & License",
   "/settings": "Station Settings",
 };
@@ -113,18 +123,37 @@ export function Layout({
   );
   const [smsConfig, setSmsConfig] = useState<SmsConfig | null>(null);
   const [stationLocation, setStationLocation] = useState("Local Fire Station");
+  const [attentionCounts, setAttentionCounts] = useState<Record<string, number>>(
+    {}
+  );
   const location = useLocation();
   const { resolvedTheme, setTheme } = useTheme();
 
   const refreshChromeState = async () => {
-    const [sub, sms, loc] = await Promise.all([
+    const [sub, sms, loc, allClients] = await Promise.all([
       getSubscriptionStatus(),
       getSmsConfig(),
       getStationLocation(),
+      listClients({}),
     ]);
     setSubscription(sub);
     setSmsConfig(sms);
     setStationLocation(loc);
+    const counts: Record<string, number> = {
+      FSIC_BUSINESS: 0,
+      FSIC_OCCUPANCY: 0,
+      FSEC: 0,
+    };
+    for (const c of allClients) {
+      if (
+        c.expiry_bucket === "ExpiringSoon30d" ||
+        c.expiry_bucket === "Overdue"
+      ) {
+        const key = (c.certificate_type || "FSIC_BUSINESS").toUpperCase();
+        counts[key] = (counts[key] || 0) + 1;
+      }
+    }
+    setAttentionCounts(counts);
   };
 
   useEffect(() => {
@@ -213,9 +242,16 @@ export function Layout({
                               >
                                 <span className="flex items-center gap-2.5">
                                   <Icon className="h-[18px] w-[18px]" />
-                                  <span>{item.label}</span>
+                                  <span>
+                                    {item.label}
+                                    {"certCode" in item &&
+                                    item.certCode &&
+                                    (attentionCounts[item.certCode] || 0) > 0
+                                      ? ` (${attentionCounts[item.certCode]})`
+                                      : ""}
+                                  </span>
                                 </span>
-                                {item.proBadge && (
+                                {"proBadge" in item && item.proBadge && (
                                   <span
                                     className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                                       active
