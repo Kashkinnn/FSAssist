@@ -10,7 +10,23 @@ export type ReminderStatus =
   | "MANUAL_SENT"
   | "RENEWED";
 
-export type OccupancyType = "Mercantile" | "Storage" | "Business" | string;
+export const OCCUPANCY_TYPES = [
+  "Assembly",
+  "Educational",
+  "Daycare",
+  "Health Care",
+  "Residential Board and Care",
+  "Detention and Correctional",
+  "Residential",
+  "Mercantile",
+  "Business",
+  "Industrial",
+  "Storage",
+  "Mixed Occupancy",
+  "Special Structure",
+] as const;
+
+export type OccupancyType = (typeof OCCUPANCY_TYPES)[number] | string;
 
 export type CertificateType =
   | "FSIC_BUSINESS"

@@ -3,7 +3,12 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Button, Input, Modal, Select, Textarea } from "./ui";
-import { CertificateType, ClientInput, ClientRecord } from "../types";
+import {
+  CertificateType,
+  ClientInput,
+  ClientRecord,
+  OCCUPANCY_TYPES,
+} from "../types";
 import { computeExpirationDate } from "../lib/api";
 
 const clientSchema = z.object({
@@ -177,13 +182,11 @@ export function ClientModal({
               Type of Occupancy
             </label>
             <Select {...register("occupancy_type")}>
-              <option value="Business">Business</option>
-              <option value="Mercantile">Mercantile</option>
-              <option value="Storage">Storage</option>
-              <option value="Industrial">Industrial</option>
-              <option value="Assembly">Assembly</option>
-              <option value="Educational">Educational</option>
-              <option value="Residential">Residential</option>
+              {OCCUPANCY_TYPES.map((occ) => (
+                <option key={occ} value={occ}>
+                  {occ}
+                </option>
+              ))}
             </Select>
           </div>
         </div>
