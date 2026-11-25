@@ -1,0 +1,3 @@
+[workspace]
+members = ["src-tauri", "tools/license-gen"]
+resolver = "2"
