@@ -124,15 +124,17 @@ export function SubscriptionPage() {
                 <span>Activate License Key</span>
               </Button>
 
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={handleActivateTrial}
-              >
-                <Sparkles className="h-3.5 w-3.5 text-warn" />
-                <span>Activate 30-Day Free Trial</span>
-              </Button>
+              {!status.trial_used && !status.is_pro_active && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={handleActivateTrial}
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-warn" />
+                  <span>Activate 30-Day Free Trial</span>
+                </Button>
+              )}
             </div>
           </form>
         </Card>

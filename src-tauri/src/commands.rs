@@ -8,8 +8,8 @@ use crate::excel::{
     ColumnMapping, DuplicateStrategy, ImportPreview, ImportSummary,
 };
 use crate::license::{
-    activate_license_key, get_or_create_install_id, get_subscription_status, mint_license_key,
-    require_pro_license, LicensePayload, SubscriptionStatus, VENDOR_DEFAULT_SECRET_KEY,
+    activate_license_key, activate_one_time_free_trial, get_subscription_status,
+    require_pro_license, SubscriptionStatus,
 };
 use crate::sms::{
     dispatch_due_batch_sms, dispatch_single_sms, get_due_30d_clients, get_sms_config,
@@ -199,17 +199,5 @@ pub async fn cmd_activate_demo_pro_license(
     state: State<'_, AppDb>,
     station_name: Option<String>,
 ) -> Result<SubscriptionStatus, String> {
-    let now = Utc::now();
-    let install_id = get_or_create_install_id(&state.0).await?;
-    let payload = LicensePayload {
-        station: station_name.unwrap_or_else(|| "BFP Central Fire Station".to_string()),
-        install_id,
-        tier: "PRO".to_string(),
-        issued_at: now.date_naive().format("%Y-%m-%d").to_string(),
-        expires_at: (now.date_naive() + Duration::days(30))
-            .format("%Y-%m-%d")
-            .to_string(),
-    };
-    let key = mint_license_key(&payload, &VENDOR_DEFAULT_SECRET_KEY);
-    activate_license_key(&state.0, &key, now).await
+    activate_one_time_free_trial(&state.0, station_name, Utc::now()).await
 }

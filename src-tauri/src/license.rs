@@ -33,6 +33,7 @@ pub enum LicenseState {
 pub struct SubscriptionStatus {
     pub tier: String,
     pub is_pro_active: bool,
+    pub trial_used: bool,
     pub station_name: String,
     pub install_id: String,
     pub expires_at: Option<String>,
@@ -158,11 +159,62 @@ pub async fn activate_license_key(
     get_subscription_status(pool, now).await
 }
 
+pub async fn is_trial_used(pool: &SqlitePool) -> Result<bool, String> {
+    let db_used = get_app_state(pool, "trial_used_at")
+        .await
+        .map_err(|e| e.to_string())?
+        .is_some();
+    let lock_path = std::env::temp_dir().join(".fsassist_trial_lock");
+    let file_used = lock_path.exists();
+    Ok(db_used || file_used)
+}
+
+pub async fn activate_one_time_free_trial(
+    pool: &SqlitePool,
+    station_name: Option<String>,
+    now: DateTime<Utc>,
+) -> Result<SubscriptionStatus, String> {
+    if !check_and_update_monotonic_clock(pool, now).await? {
+        return Err(
+            "System clock rollback detected. Cannot activate free trial.".to_string(),
+        );
+    }
+    if is_trial_used(pool).await? {
+        return Err(
+            "The 30-day free trial has already been used on this station and cannot be activated again."
+                .to_string(),
+        );
+    }
+
+    let install_id = get_or_create_install_id(pool).await?;
+    let now_iso = now.to_rfc3339();
+    let payload = LicensePayload {
+        station: station_name.unwrap_or_else(|| "BFP Local Fire Station".to_string()),
+        install_id: install_id.clone(),
+        tier: "TRIAL".to_string(),
+        issued_at: now.date_naive().format("%Y-%m-%d").to_string(),
+        expires_at: (now.date_naive() + Duration::days(30))
+            .format("%Y-%m-%d")
+            .to_string(),
+    };
+    let key = mint_license_key(&payload, &VENDOR_DEFAULT_SECRET_KEY);
+
+    // Permanently record trial consumption in both SQLite and OS lockfile before returning
+    set_app_state(pool, "trial_used_at", &now_iso, &now_iso)
+        .await
+        .map_err(|e| e.to_string())?;
+    let lock_path = std::env::temp_dir().join(".fsassist_trial_lock");
+    let _ = std::fs::write(&lock_path, format!("{install_id}:{now_iso}"));
+
+    activate_license_key(pool, &key, now).await
+}
+
 pub async fn get_subscription_status(
     pool: &SqlitePool,
     now: DateTime<Utc>,
 ) -> Result<SubscriptionStatus, String> {
     let install_id = get_or_create_install_id(pool).await?;
+    let trial_used = is_trial_used(pool).await?;
     let station_name = get_app_state(pool, "station_name")
         .await
         .map_err(|e| e.to_string())?
@@ -173,6 +225,7 @@ pub async fn get_subscription_status(
         return Ok(SubscriptionStatus {
             tier: "FREE".to_string(),
             is_pro_active: false,
+            trial_used,
             station_name,
             install_id,
             expires_at: None,
@@ -189,12 +242,13 @@ pub async fn get_subscription_status(
         return Ok(SubscriptionStatus {
             tier: "FREE".to_string(),
             is_pro_active: false,
+            trial_used,
             station_name,
             install_id,
             expires_at: None,
             days_remaining: None,
             status_state: LicenseState::Free,
-            message: "Free Base Tier — Activate a monthly Pro key to unlock Auto-Texting & BFP Report Exports.".to_string(),
+            message: "Free Base Tier — Activate a monthly Pro key to unlock Auto-Texting & Client Editing.".to_string(),
         });
     };
 
@@ -203,6 +257,7 @@ pub async fn get_subscription_status(
         return Ok(SubscriptionStatus {
             tier: "FREE".to_string(),
             is_pro_active: false,
+            trial_used,
             station_name,
             install_id,
             expires_at: None,
@@ -221,6 +276,7 @@ pub async fn get_subscription_status(
         return Ok(SubscriptionStatus {
             tier: "FREE".to_string(),
             is_pro_active: false,
+            trial_used,
             station_name: payload.station,
             install_id,
             expires_at: Some(payload.expires_at),
@@ -233,6 +289,7 @@ pub async fn get_subscription_status(
     Ok(SubscriptionStatus {
         tier: "PRO".to_string(),
         is_pro_active: true,
+        trial_used,
         station_name: payload.station,
         install_id,
         expires_at: Some(payload.expires_at),

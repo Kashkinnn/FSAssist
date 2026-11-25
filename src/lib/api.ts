@@ -283,13 +283,14 @@ function createFreshStore(): LocalStoreState {
     subscription: {
       tier: "FREE",
       is_pro_active: false,
+      trial_used: false,
       station_name: "BFP Local Fire Station",
       install_id: "STN-8F3A-91C2",
       expires_at: null,
       days_remaining: null,
       status_state: "Free",
       message:
-        "Free Base Tier — Activate a monthly Pro key to unlock Auto-Texting & BFP Report Exports.",
+        "Free Base Tier — Activate a monthly Pro key to unlock Auto-Texting & Client Editing.",
     },
     stationLocation: (() => {
       try {
@@ -589,6 +590,7 @@ export async function activateLicenseKey(
   mockStore.subscription = {
     tier: "PRO",
     is_pro_active: true,
+    trial_used: mockStore.subscription.trial_used,
     station_name: "BFP Central Fire Station",
     install_id: mockStore.subscription.install_id,
     expires_at: "2026-12-25",
@@ -611,15 +613,21 @@ export async function activateDemoProLicense(
     notifyListeners();
     return res;
   }
+  if (mockStore.subscription.trial_used) {
+    throw new Error(
+      "The 30-day free trial has already been used on this station and cannot be activated again."
+    );
+  }
   mockStore.subscription = {
     tier: "PRO",
     is_pro_active: true,
+    trial_used: true,
     station_name: stationName || "BFP Central Fire Station",
     install_id: mockStore.subscription.install_id,
     expires_at: "2026-12-25",
     days_remaining: 30,
     status_state: "ProActive",
-    message: "Pro Monthly Active (30 days remaining)",
+    message: "30-Day Free Trial Active (30 days remaining)",
   };
   notifyListeners();
   return { ...mockStore.subscription };

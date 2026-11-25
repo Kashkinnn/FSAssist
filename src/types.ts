@@ -115,6 +115,7 @@ export type LicenseState =
 export interface SubscriptionStatus {
   tier: "FREE" | "PRO";
   is_pro_active: boolean;
+  trial_used: boolean;
   station_name: string;
   install_id: string;
   expires_at: string | null;

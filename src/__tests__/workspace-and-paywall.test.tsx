@@ -74,6 +74,11 @@ describe("Unified Command Workspace & 1-Month Renewal Radar", () => {
     });
     fireEvent.click(screen.getByText(/Start Using FSAssist/i));
 
+    // Trial button must disappear permanently after activation
+    expect(
+      screen.queryByText(/Activate 30-Day Free Trial/i)
+    ).not.toBeInTheDocument();
+
     // Navigate to Auto-Texting page and dispatch due 1-month reminders
     fireEvent.click(screen.getByLabelText(/Open navigation menu/i));
     fireEvent.click(screen.getByText(/Auto-Texting & SMS Logs/i));
