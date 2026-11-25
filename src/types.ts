@@ -1,0 +1,164 @@
+export type ExpiryBucket =
+  | "PendingFsic"
+  | "Overdue"
+  | "ExpiringSoon30d"
+  | "Valid";
+
+export type ReminderStatus =
+  | "PENDING"
+  | "SENT_30D"
+  | "MANUAL_SENT"
+  | "RENEWED";
+
+export interface ClientRecord {
+  id: number;
+  record_number: string;
+  id_number: string;
+  business_name: string;
+  owner_name: string;
+  mobile_number: string;
+  io_date_issued: string | null;
+  notice_of_fsi: string;
+  inspection_team: string;
+  fsic_number: string;
+  fsic_date_issued: string | null;
+  expiration_date: string | null;
+  reminder_status: ReminderStatus | string;
+  last_reminded_at: string | null;
+  notes: string;
+  days_left: number | null;
+  countdown_badge: string;
+  expiry_bucket: ExpiryBucket;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ClientInput {
+  record_number: string;
+  id_number: string;
+  business_name: string;
+  owner_name: string;
+  mobile_number: string;
+  io_date_issued: string | null;
+  notice_of_fsi: string;
+  inspection_team: string;
+  fsic_number: string;
+  fsic_date_issued: string | null;
+  expiration_date: string | null;
+  notes: string;
+}
+
+export interface RenewClientInput {
+  io_date_issued: string;
+  notice_of_fsi: string;
+  inspection_team: string;
+  fsic_number: string;
+  fsic_date_issued: string;
+  expiration_date: string | null;
+}
+
+export interface RenewalHistoryEntry {
+  id: number;
+  client_id: number;
+  io_date_issued: string | null;
+  notice_of_fsi: string;
+  inspection_team: string;
+  fsic_number: string;
+  fsic_date_issued: string | null;
+  expiration_date: string | null;
+  archived_at: string;
+}
+
+export interface ClientFilter {
+  search?: string;
+  bucket?: string;
+}
+
+export type LicenseState =
+  | "Free"
+  | "ProActive"
+  | "Expired"
+  | "ClockTampered"
+  | "InvalidKey";
+
+export interface SubscriptionStatus {
+  tier: "FREE" | "PRO";
+  is_pro_active: boolean;
+  station_name: string;
+  install_id: string;
+  expires_at: string | null;
+  days_remaining: number | null;
+  status_state: LicenseState;
+  message: string;
+}
+
+export type SmsTransportMode =
+  | "Simulator"
+  | "AndroidHttpBridge"
+  | "AndroidAdb"
+  | "GsmSerial";
+
+export interface SmsConfig {
+  mode: SmsTransportMode;
+  auto_send_enabled: boolean;
+  template: string;
+  android_bridge_url: string;
+  android_bridge_token: string;
+  gsm_port: string;
+  gsm_baud: number;
+  throttle_ms: number;
+}
+
+export interface SmsLogEntry {
+  id: number;
+  client_id: number;
+  recipient_number: string;
+  message_body: string;
+  trigger_type: string;
+  transport_used: string;
+  status: "SENT" | "FAILED";
+  error_message: string;
+  sent_at: string;
+  cycle_expiration_date: string;
+}
+
+export interface BatchSmsResult {
+  total_queued: number;
+  sent_count: number;
+  skipped_already_sent: number;
+  failed_count: number;
+  logs: SmsLogEntry[];
+}
+
+export interface ColumnMapping {
+  record_number: number | null;
+  id_number: number | null;
+  business_name: number | null;
+  owner_name: number | null;
+  mobile_number: number | null;
+  io_date_issued: number | null;
+  notice_of_fsi: number | null;
+  inspection_team: number | null;
+  fsic_number: number | null;
+  fsic_date_issued: number | null;
+  expiration_date: number | null;
+}
+
+export type DuplicateStrategy =
+  | "UpdateExisting"
+  | "SkipDuplicates"
+  | "ImportAsNew";
+
+export interface ImportPreview {
+  headers: string[];
+  suggested_mapping: ColumnMapping;
+  sample_rows: string[][];
+  total_rows: number;
+}
+
+export interface ImportSummary {
+  imported_new: number;
+  updated_existing: number;
+  skipped_duplicates: number;
+  errors: string[];
+}
