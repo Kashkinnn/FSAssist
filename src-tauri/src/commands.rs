@@ -15,7 +15,7 @@ use crate::sms::{
     dispatch_due_batch_sms, dispatch_single_sms, get_due_30d_clients, get_sms_config,
     list_sms_logs, save_sms_config, BatchSmsResult, SmsConfig, SmsLogEntry,
 };
-use chrono::{Duration, Utc};
+use chrono::Utc;
 use sqlx::SqlitePool;
 use std::path::PathBuf;
 use tauri::State;
