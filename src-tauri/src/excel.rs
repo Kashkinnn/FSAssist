@@ -402,3 +402,41 @@ pub fn export_clients_xlsx(records: &[ClientRecord], path: &Path) -> Result<usiz
         .map_err(|e| format!("Failed to save XLSX: {e}"))?;
     Ok(records.len())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_excel_date_normalization_and_intra_file_duplicates() {
+        assert_eq!(normalize_excel_date("2025-12-12"), Some("2025-12-12".into()));
+        assert_eq!(normalize_excel_date("12/15/2025"), Some("2025-12-15".into()));
+        assert_eq!(normalize_excel_date("46003"), Some("2025-12-12".into()));
+
+        let pool = crate::db::init_memory_db().await.unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 11, 25).unwrap();
+        let tmp_csv = std::env::temp_dir().join("fsassist_rust_dup_test.csv");
+        std::fs::write(
+            &tmp_csv,
+            "Number,ID Number,IO Date Issued,Notice of FSI,Inspection Team,FSIC Number,FSIC Date Issued,Name of Owner/Representative,Business Name,Mobile Number\n\
+             #001,ID-200,12/01/2025,Compliant,Team A,FSIC-200,46003,Ana Reyes,Reyes Pharmacy,09171112222\n\
+             #002,ID-200,12/05/2025,Compliant,Team B,FSIC-200,2025-12-12,Ana Reyes,Reyes Dup,09171112222\n",
+        )
+        .unwrap();
+
+        let preview = preview_spreadsheet(&tmp_csv).unwrap();
+        let summary = import_spreadsheet(
+            &pool,
+            &tmp_csv,
+            preview.suggested_mapping,
+            DuplicateStrategy::SkipDuplicates,
+            today,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(summary.imported_new, 1);
+        assert_eq!(summary.skipped_duplicates, 1);
+        let _ = std::fs::remove_file(&tmp_csv);
+    }
+}

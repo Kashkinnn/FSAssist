@@ -36,6 +36,7 @@ import { ClientProfileModal } from "../components/ClientProfileModal";
 import { RenewModal } from "../components/RenewModal";
 import { HistoryModal } from "../components/HistoryModal";
 import {
+  countAttentionByCategory,
   createClient,
   deleteClient,
   getSmsConfig,
@@ -121,21 +122,7 @@ export function WorkspacePage({
       getSubscriptionStatus(),
       getSmsConfig(),
     ]);
-    const counts: Record<string, number> = {
-      FSIC_BUSINESS: 0,
-      FSIC_OCCUPANCY: 0,
-      FSEC: 0,
-    };
-    for (const c of allAcrossStation) {
-      if (
-        c.expiry_bucket === "ExpiringSoon30d" ||
-        c.expiry_bucket === "Overdue"
-      ) {
-        const key = (c.certificate_type || "FSIC_BUSINESS").toUpperCase();
-        counts[key] = (counts[key] || 0) + 1;
-      }
-    }
-    setAttentionCounts(counts);
+    setAttentionCounts(countAttentionByCategory(allAcrossStation));
     setAllClients(all);
     setFilteredClients(filtered);
     setSubscription(sub);

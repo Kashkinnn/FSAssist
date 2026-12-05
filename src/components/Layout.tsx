@@ -22,6 +22,7 @@ import {
 import { TitleBar } from "./TitleBar";
 import { useTheme } from "../theme";
 import {
+  countAttentionByCategory,
   getSmsConfig,
   getStationLocation,
   getSubscriptionStatus,
@@ -139,21 +140,7 @@ export function Layout({
     setSubscription(sub);
     setSmsConfig(sms);
     setStationLocation(loc);
-    const counts: Record<string, number> = {
-      FSIC_BUSINESS: 0,
-      FSIC_OCCUPANCY: 0,
-      FSEC: 0,
-    };
-    for (const c of allClients) {
-      if (
-        c.expiry_bucket === "ExpiringSoon30d" ||
-        c.expiry_bucket === "Overdue"
-      ) {
-        const key = (c.certificate_type || "FSIC_BUSINESS").toUpperCase();
-        counts[key] = (counts[key] || 0) + 1;
-      }
-    }
-    setAttentionCounts(counts);
+    setAttentionCounts(countAttentionByCategory(allClients));
   };
 
   useEffect(() => {

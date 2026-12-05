@@ -400,6 +400,15 @@ pub async fn renew_client(
 ) -> Result<ClientRecord, String> {
     let existing = get_client_by_id(pool, id, today).await?;
     let now = Utc::now().to_rfc3339();
+    let new_exp = resolve_expiration_date(
+        Some(input.fsic_date_issued.as_str()),
+        input.expiration_date.as_deref(),
+    );
+
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|e| format!("Failed to start renewal transaction: {e}"))?;
 
     sqlx::query(
         "INSERT INTO renewal_history (
@@ -415,14 +424,9 @@ pub async fn renew_client(
     .bind(existing.fsic_date_issued)
     .bind(existing.expiration_date)
     .bind(&now)
-    .execute(pool)
+    .execute(&mut *tx)
     .await
     .map_err(|e| format!("Failed to archive renewal history: {e}"))?;
-
-    let new_exp = resolve_expiration_date(
-        Some(input.fsic_date_issued.as_str()),
-        input.expiration_date.as_deref(),
-    );
 
     sqlx::query(
         "UPDATE clients SET
@@ -439,9 +443,13 @@ pub async fn renew_client(
     .bind(new_exp)
     .bind(&now)
     .bind(id)
-    .execute(pool)
+    .execute(&mut *tx)
     .await
     .map_err(|e| format!("Failed to update renewed client: {e}"))?;
+
+    tx.commit()
+        .await
+        .map_err(|e| format!("Failed to commit renewal transaction: {e}"))?;
 
     get_client_by_id(pool, id, today).await
 }
@@ -558,4 +566,72 @@ pub async fn seed_demo_clients(pool: &SqlitePool, today: NaiveDate) -> Result<us
         count += 1;
     }
     Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_client_crud_and_atomic_renewal_history_reset() {
+        let pool = crate::db::init_memory_db().await.unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 11, 25).unwrap();
+
+        let created = create_client(
+            &pool,
+            ClientInput {
+                record_number: "#041".into(),
+                id_number: "ID-2025-881".into(),
+                business_name: "Metro Hardware Corp.".into(),
+                owner_name: "Roberto Lim".into(),
+                mobile_number: "09185550199".into(),
+                address: "142 Rizal Ave.".into(),
+                occupancy_type: "Mercantile".into(),
+                certificate_type: "FSIC_BUSINESS".into(),
+                io_date_issued: Some("2025-12-08".into()),
+                notice_of_fsi: "Compliant".into(),
+                inspection_team: "FO2 Dizon".into(),
+                fsic_number: "FSIC-25-0218".into(),
+                fsic_date_issued: Some("2025-12-12".into()),
+                expiration_date: None,
+                notes: "Checked".into(),
+            },
+            today,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(created.expiration_date.as_deref(), Some("2026-12-12"));
+        assert_eq!(created.expiry_bucket, ExpiryBucket::ExpiringSoon30d);
+
+        sqlx::query("UPDATE clients SET reminder_status = 'SENT_30D' WHERE id = ?")
+            .bind(created.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let renewed = renew_client(
+            &pool,
+            created.id,
+            RenewClientInput {
+                io_date_issued: "2026-12-01".into(),
+                notice_of_fsi: "Compliant".into(),
+                inspection_team: "SFO1 Bautista".into(),
+                fsic_number: "FSIC-26-0901".into(),
+                fsic_date_issued: "2026-12-12".into(),
+                expiration_date: None,
+            },
+            today,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(renewed.fsic_number, "FSIC-26-0901");
+        assert_eq!(renewed.expiration_date.as_deref(), Some("2027-12-12"));
+        assert_eq!(renewed.reminder_status, "PENDING");
+
+        let history = get_renewal_history(&pool, created.id).await.unwrap();
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].fsic_number, "FSIC-25-0218");
+    }
 }

@@ -719,6 +719,26 @@ export async function saveSmsConfig(config: SmsConfig): Promise<SmsConfig> {
   return { ...mockStore.smsConfig };
 }
 
+export function countAttentionByCategory(
+  clients: ClientRecord[]
+): Record<string, number> {
+  const counts: Record<string, number> = {
+    FSIC_BUSINESS: 0,
+    FSIC_OCCUPANCY: 0,
+    FSEC: 0,
+  };
+  for (const c of clients) {
+    if (
+      c.expiry_bucket === "ExpiringSoon30d" ||
+      c.expiry_bucket === "Overdue"
+    ) {
+      const key = (c.certificate_type || "FSIC_BUSINESS").toUpperCase();
+      counts[key] = (counts[key] || 0) + 1;
+    }
+  }
+  return counts;
+}
+
 export function renderSmsTemplate(
   template: string,
   client: ClientRecord

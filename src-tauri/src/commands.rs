@@ -18,7 +18,7 @@ use crate::sms::{
     dispatch_due_batch_sms, dispatch_single_sms, get_due_30d_clients, get_sms_config,
     list_sms_logs, save_sms_config, BatchSmsResult, SmsConfig, SmsLogEntry,
 };
-use chrono::Utc;
+use chrono::{Local, Utc};
 use sqlx::SqlitePool;
 use std::path::PathBuf;
 use tauri::State;
@@ -30,7 +30,7 @@ pub async fn cmd_list_clients(
     state: State<'_, AppDb>,
     filter: Option<ClientFilter>,
 ) -> Result<Vec<ClientRecord>, String> {
-    let today = Utc::now().date_naive();
+    let today = Local::now().date_naive();
     list_clients(&state.0, filter.unwrap_or_default(), today).await
 }
 
@@ -40,7 +40,7 @@ pub async fn cmd_create_client(
     input: ClientInput,
 ) -> Result<ClientRecord, String> {
     require_pro_license(&state.0, Utc::now()).await?;
-    let today = Utc::now().date_naive();
+    let today = Local::now().date_naive();
     let created = create_client(&state.0, input, today).await?;
     let _ = append_audit_log(
         &state.0,
@@ -64,7 +64,7 @@ pub async fn cmd_update_client(
     input: ClientInput,
 ) -> Result<ClientRecord, String> {
     require_pro_license(&state.0, Utc::now()).await?;
-    let today = Utc::now().date_naive();
+    let today = Local::now().date_naive();
     let updated = update_client(&state.0, id, input, today).await?;
     let _ = append_audit_log(
         &state.0,
@@ -103,7 +103,7 @@ pub async fn cmd_renew_client(
     input: RenewClientInput,
 ) -> Result<ClientRecord, String> {
     require_pro_license(&state.0, Utc::now()).await?;
-    let today = Utc::now().date_naive();
+    let today = Local::now().date_naive();
     let renewed = renew_client(&state.0, id, input, today).await?;
     let _ = append_audit_log(
         &state.0,
@@ -131,7 +131,7 @@ pub async fn cmd_get_renewal_history(
 
 #[tauri::command]
 pub async fn cmd_seed_demo_clients(state: State<'_, AppDb>) -> Result<usize, String> {
-    let today = Utc::now().date_naive();
+    let today = Local::now().date_naive();
     seed_demo_clients(&state.0, today).await
 }
 
@@ -160,7 +160,7 @@ pub async fn cmd_import_spreadsheet(
     strategy: DuplicateStrategy,
 ) -> Result<ImportSummary, String> {
     require_pro_license(&state.0, Utc::now()).await?;
-    let today = Utc::now().date_naive();
+    let today = Local::now().date_naive();
     let resolved = resolve_path_or_inline_csv(&path)?;
     import_spreadsheet(&state.0, &resolved, mapping, strategy, today).await
 }
@@ -171,7 +171,7 @@ pub async fn cmd_export_csv(
     path: String,
     filter: Option<ClientFilter>,
 ) -> Result<usize, String> {
-    let today = Utc::now().date_naive();
+    let today = Local::now().date_naive();
     let records = list_clients(&state.0, filter.unwrap_or_default(), today).await?;
     export_clients_csv(&records, &PathBuf::from(path))
 }
@@ -182,7 +182,7 @@ pub async fn cmd_export_xlsx(
     path: String,
     filter: Option<ClientFilter>,
 ) -> Result<usize, String> {
-    let today = Utc::now().date_naive();
+    let today = Local::now().date_naive();
     let records = list_clients(&state.0, filter.unwrap_or_default(), today).await?;
     export_clients_xlsx(&records, &PathBuf::from(path))
 }
@@ -202,7 +202,7 @@ pub async fn cmd_save_sms_config(
 
 #[tauri::command]
 pub async fn cmd_get_due_30d_clients(state: State<'_, AppDb>) -> Result<Vec<ClientRecord>, String> {
-    let today = Utc::now().date_naive();
+    let today = Local::now().date_naive();
     get_due_30d_clients(&state.0, today).await
 }
 
@@ -213,7 +213,7 @@ pub async fn cmd_send_single_sms(
     custom_message: Option<String>,
 ) -> Result<SmsLogEntry, String> {
     require_pro_license(&state.0, Utc::now()).await?;
-    let today = Utc::now().date_naive();
+    let today = Local::now().date_naive();
     dispatch_single_sms(&state.0, client_id, custom_message, "MANUAL", today).await
 }
 
@@ -223,7 +223,7 @@ pub async fn cmd_send_batch_sms(
     client_ids: Option<Vec<i64>>,
 ) -> Result<BatchSmsResult, String> {
     require_pro_license(&state.0, Utc::now()).await?;
-    let today = Utc::now().date_naive();
+    let today = Local::now().date_naive();
     dispatch_due_batch_sms(&state.0, client_ids, today).await
 }
 

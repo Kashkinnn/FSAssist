@@ -377,3 +377,69 @@ pub async fn list_sms_logs(pool: &SqlitePool) -> Result<Vec<SmsLogEntry>, String
     .await
     .map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_sms_batch_dedup_and_invalid_phone_isolation() {
+        let pool = crate::db::init_memory_db().await.unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 11, 25).unwrap();
+
+        let c1 = crate::clients::create_client(
+            &pool,
+            crate::clients::ClientInput {
+                record_number: "#01".into(),
+                id_number: "ID-01".into(),
+                business_name: "Alpha Bakery".into(),
+                owner_name: "Maria Santos".into(),
+                mobile_number: "0917-555-0142".into(),
+                address: "".into(),
+                occupancy_type: "Mercantile".into(),
+                certificate_type: "FSIC_BUSINESS".into(),
+                io_date_issued: Some("2025-12-01".into()),
+                notice_of_fsi: "Compliant".into(),
+                inspection_team: "Team A".into(),
+                fsic_number: "FSIC-25-001".into(),
+                fsic_date_issued: Some("2025-12-10".into()),
+                expiration_date: None,
+                notes: "".into(),
+            },
+            today,
+        )
+        .await
+        .unwrap();
+
+        let _c2 = crate::clients::create_client(
+            &pool,
+            crate::clients::ClientInput {
+                record_number: "#02".into(),
+                id_number: "ID-02".into(),
+                business_name: "Beta Hardware".into(),
+                owner_name: "Pedro Penduko".into(),
+                mobile_number: "".into(),
+                address: "".into(),
+                occupancy_type: "Mercantile".into(),
+                certificate_type: "FSIC_BUSINESS".into(),
+                io_date_issued: Some("2025-12-01".into()),
+                notice_of_fsi: "Compliant".into(),
+                inspection_team: "Team A".into(),
+                fsic_number: "FSIC-25-002".into(),
+                fsic_date_issued: Some("2025-12-10".into()),
+                expiration_date: None,
+                notes: "".into(),
+            },
+            today,
+        )
+        .await
+        .unwrap();
+
+        let run1 = dispatch_due_batch_sms(&pool, None, today).await.unwrap();
+        assert_eq!(run1.sent_count, 1);
+        assert_eq!(run1.failed_count, 1);
+
+        let due_after = get_due_30d_clients(&pool, today).await.unwrap();
+        assert!(due_after.iter().all(|c| c.id != c1.id));
+    }
+}
