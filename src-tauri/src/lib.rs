@@ -45,6 +45,9 @@ pub fn run() {
             commands::cmd_get_subscription_status,
             commands::cmd_activate_license_key,
             commands::cmd_activate_demo_pro_license,
+            commands::cmd_list_audit_logs,
+            commands::cmd_get_station_location,
+            commands::cmd_save_station_location,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FSAssist Tauri application");

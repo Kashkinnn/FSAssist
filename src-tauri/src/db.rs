@@ -1,8 +1,19 @@
-use sqlx::{sqlite::SqliteConnectOptions, SqlitePool};
+use serde::{Deserialize, Serialize};
+use sqlx::{sqlite::SqliteConnectOptions, FromRow, SqlitePool};
 use std::path::Path;
 use std::str::FromStr;
 
 const MIGRATION_0001: &str = include_str!("../migrations/0001_init.sql");
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct AuditLogEntry {
+    pub id: i64,
+    pub action_type: String,
+    pub entity_type: String,
+    pub entity_label: String,
+    pub details: String,
+    pub created_at: String,
+}
 
 pub async fn init_db(db_path: &Path) -> Result<SqlitePool, sqlx::Error> {
     if let Some(parent) = db_path.parent() {
@@ -50,4 +61,39 @@ pub async fn set_app_state(
     .execute(pool)
     .await?;
     Ok(())
+}
+
+pub async fn append_audit_log(
+    pool: &SqlitePool,
+    action_type: &str,
+    entity_type: &str,
+    entity_label: &str,
+    details: &str,
+    now_iso: &str,
+) -> Result<(), String> {
+    sqlx::query(
+        "INSERT INTO audit_logs (action_type, entity_type, entity_label, details, created_at)
+         VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(action_type)
+    .bind(entity_type)
+    .bind(entity_label)
+    .bind(details)
+    .bind(now_iso)
+    .execute(pool)
+    .await
+    .map_err(|e| format!("Failed to append audit log: {e}"))?;
+    Ok(())
+}
+
+pub async fn list_audit_logs(pool: &SqlitePool) -> Result<Vec<AuditLogEntry>, String> {
+    sqlx::query_as(
+        "SELECT id, action_type, entity_type, entity_label, details, created_at
+         FROM audit_logs
+         ORDER BY created_at DESC, id DESC
+         LIMIT 500",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| format!("Failed to fetch audit logs: {e}"))
 }

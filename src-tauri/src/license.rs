@@ -1,14 +1,16 @@
 use crate::db::{get_app_state, set_app_state};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier};
+use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
+use std::path::PathBuf;
 use uuid::Uuid;
 
-pub const VENDOR_DEFAULT_SECRET_KEY: [u8; 32] = [
-    0x46, 0x53, 0x41, 0x53, 0x53, 0x49, 0x53, 0x54, 0x2d, 0x42, 0x46, 0x50, 0x2d, 0x56, 0x45, 0x4e,
-    0x44, 0x4f, 0x52, 0x2d, 0x4b, 0x45, 0x59, 0x2d, 0x32, 0x30, 0x32, 0x36, 0x2d, 0x53, 0x45, 0x43,
+/// Ed25519 public verifying key ONLY (private signing key lives strictly in `tools/license-gen`).
+pub const VENDOR_PUBLIC_KEY: [u8; 32] = [
+    0x69, 0x3f, 0x9e, 0xe9, 0x8c, 0xa6, 0xdd, 0x24, 0xba, 0xa5, 0x6f, 0x42, 0x67, 0x5b, 0x73, 0xb2,
+    0x62, 0x2a, 0x51, 0x07, 0x27, 0xf2, 0xdf, 0x8b, 0xe2, 0x16, 0x18, 0xd6, 0xbf, 0xa0, 0x2a, 0x7d,
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,6 +44,15 @@ pub struct SubscriptionStatus {
     pub message: String,
 }
 
+fn persistent_trial_lock_path() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("XDG_DATA_HOME"))
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("com.bfp.fsassist").join(".fsassist_trial_lock")
+}
+
 pub async fn get_or_create_install_id(pool: &SqlitePool) -> Result<String, String> {
     if let Some(existing) = get_app_state(pool, "install_id")
         .await
@@ -60,19 +71,10 @@ pub async fn get_or_create_install_id(pool: &SqlitePool) -> Result<String, Strin
     Ok(id)
 }
 
-pub fn mint_license_key(payload: &LicensePayload, secret_key_bytes: &[u8; 32]) -> String {
-    let signing_key = SigningKey::from_bytes(secret_key_bytes);
-    let json_bytes = serde_json::to_vec(payload).expect("serialize payload");
-    let payload_b64 = URL_SAFE_NO_PAD.encode(&json_bytes);
-    let sig: Signature = signing_key.sign(payload_b64.as_bytes());
-    let sig_b64 = URL_SAFE_NO_PAD.encode(sig.to_bytes());
-    format!("FSA-PRO-{payload_b64}.{sig_b64}")
-}
-
 pub fn verify_license_token(
     key_str: &str,
     expected_install_id: &str,
-    secret_key_bytes: &[u8; 32],
+    public_key_bytes: &[u8; 32],
 ) -> Result<LicensePayload, String> {
     let trimmed = key_str.trim();
     let body = trimmed
@@ -90,8 +92,8 @@ pub fn verify_license_token(
         .map_err(|_| "Invalid Ed25519 signature length".to_string())?;
     let signature = Signature::from_bytes(&sig_array);
 
-    let signing_key = SigningKey::from_bytes(secret_key_bytes);
-    let verifying_key = signing_key.verifying_key();
+    let verifying_key = VerifyingKey::from_bytes(public_key_bytes)
+        .map_err(|_| "Invalid embedded verifying key".to_string())?;
     verifying_key
         .verify(payload_b64.as_bytes(), &signature)
         .map_err(|_| "Invalid license signature".to_string())?;
@@ -145,7 +147,7 @@ pub async fn activate_license_key(
     now: DateTime<Utc>,
 ) -> Result<SubscriptionStatus, String> {
     let install_id = get_or_create_install_id(pool).await?;
-    let payload = verify_license_token(key_str, &install_id, &VENDOR_DEFAULT_SECRET_KEY)?;
+    let payload = verify_license_token(key_str, &install_id, &VENDOR_PUBLIC_KEY)?;
     let now_iso = now.to_rfc3339();
     set_app_state(pool, "license_key", key_str.trim(), &now_iso)
         .await
@@ -164,8 +166,7 @@ pub async fn is_trial_used(pool: &SqlitePool) -> Result<bool, String> {
         .await
         .map_err(|e| e.to_string())?
         .is_some();
-    let lock_path = std::env::temp_dir().join(".fsassist_trial_lock");
-    let file_used = lock_path.exists();
+    let file_used = persistent_trial_lock_path().exists();
     Ok(db_used || file_used)
 }
 
@@ -188,25 +189,28 @@ pub async fn activate_one_time_free_trial(
 
     let install_id = get_or_create_install_id(pool).await?;
     let now_iso = now.to_rfc3339();
-    let payload = LicensePayload {
-        station: station_name.unwrap_or_else(|| "BFP Local Fire Station".to_string()),
-        install_id: install_id.clone(),
-        tier: "TRIAL".to_string(),
-        issued_at: now.date_naive().format("%Y-%m-%d").to_string(),
-        expires_at: (now.date_naive() + Duration::days(30))
-            .format("%Y-%m-%d")
-            .to_string(),
-    };
-    let key = mint_license_key(&payload, &VENDOR_DEFAULT_SECRET_KEY);
+    let expires_at = (now.date_naive() + Duration::days(30))
+        .format("%Y-%m-%d")
+        .to_string();
+    let station = station_name.unwrap_or_else(|| "BFP Local Fire Station".to_string());
 
-    // Permanently record trial consumption in both SQLite and OS lockfile before returning
     set_app_state(pool, "trial_used_at", &now_iso, &now_iso)
         .await
         .map_err(|e| e.to_string())?;
-    let lock_path = std::env::temp_dir().join(".fsassist_trial_lock");
-    let _ = std::fs::write(&lock_path, format!("{install_id}:{now_iso}"));
+    set_app_state(pool, "trial_expires_at", &expires_at, &now_iso)
+        .await
+        .map_err(|e| e.to_string())?;
+    set_app_state(pool, "station_name", &station, &now_iso)
+        .await
+        .map_err(|e| e.to_string())?;
 
-    activate_license_key(pool, &key, now).await
+    let lock_path = persistent_trial_lock_path();
+    if let Some(parent) = lock_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(&lock_path, format!("{install_id}:{now_iso}:{expires_at}"));
+
+    get_subscription_status(pool, now).await
 }
 
 pub async fn get_subscription_status(
@@ -235,67 +239,106 @@ pub async fn get_subscription_status(
         });
     }
 
-    let Some(stored_key) = get_app_state(pool, "license_key")
+    let today = now.date_naive();
+
+    // 1. Check paid Ed25519-signed license key first
+    if let Some(stored_key) = get_app_state(pool, "license_key")
         .await
         .map_err(|e| e.to_string())?
-    else {
-        return Ok(SubscriptionStatus {
-            tier: "FREE".to_string(),
-            is_pro_active: false,
-            trial_used,
-            station_name,
-            install_id,
-            expires_at: None,
-            days_remaining: None,
-            status_state: LicenseState::Free,
-            message: "Free Base Tier — Activate a monthly Pro key to unlock Auto-Texting & Client Editing.".to_string(),
-        });
-    };
+    {
+        let Ok(payload) = verify_license_token(&stored_key, &install_id, &VENDOR_PUBLIC_KEY)
+        else {
+            return Ok(SubscriptionStatus {
+                tier: "FREE".to_string(),
+                is_pro_active: false,
+                trial_used,
+                station_name,
+                install_id,
+                expires_at: None,
+                days_remaining: None,
+                status_state: LicenseState::InvalidKey,
+                message: "Stored license key is invalid for this station.".to_string(),
+            });
+        };
 
-    let Ok(payload) = verify_license_token(&stored_key, &install_id, &VENDOR_DEFAULT_SECRET_KEY)
-    else {
-        return Ok(SubscriptionStatus {
-            tier: "FREE".to_string(),
-            is_pro_active: false,
-            trial_used,
-            station_name,
-            install_id,
-            expires_at: None,
-            days_remaining: None,
-            status_state: LicenseState::InvalidKey,
-            message: "Stored license key is invalid for this station.".to_string(),
-        });
-    };
+        let exp_date = NaiveDate::parse_from_str(&payload.expires_at, "%Y-%m-%d")
+            .map_err(|_| "Invalid expires_at date in license".to_string())?;
+        let days_remaining = (exp_date - today).num_days();
 
-    let exp_date = NaiveDate::parse_from_str(&payload.expires_at, "%Y-%m-%d")
-        .map_err(|_| "Invalid expires_at date in license".to_string())?;
-    let today = now.date_naive();
-    let days_remaining = (exp_date - today).num_days();
+        if days_remaining < 0 {
+            return Ok(SubscriptionStatus {
+                tier: "FREE".to_string(),
+                is_pro_active: false,
+                trial_used,
+                station_name: payload.station,
+                install_id,
+                expires_at: Some(payload.expires_at),
+                days_remaining: Some(days_remaining),
+                status_state: LicenseState::Expired,
+                message: format!("Pro subscription expired {} days ago.", days_remaining.abs()),
+            });
+        }
 
-    if days_remaining < 0 {
         return Ok(SubscriptionStatus {
-            tier: "FREE".to_string(),
-            is_pro_active: false,
+            tier: "PRO".to_string(),
+            is_pro_active: true,
             trial_used,
             station_name: payload.station,
             install_id,
             expires_at: Some(payload.expires_at),
             days_remaining: Some(days_remaining),
-            status_state: LicenseState::Expired,
-            message: format!("Pro subscription expired {} days ago.", days_remaining.abs()),
+            status_state: LicenseState::ProActive,
+            message: format!("Pro Monthly Active ({days_remaining} days remaining)"),
         });
     }
 
+    // 2. Check active one-time 30-day free trial
+    if let Some(trial_exp_str) = get_app_state(pool, "trial_expires_at")
+        .await
+        .map_err(|e| e.to_string())?
+    {
+        if let Ok(exp_date) = NaiveDate::parse_from_str(&trial_exp_str, "%Y-%m-%d") {
+            let days_remaining = (exp_date - today).num_days();
+            if days_remaining >= 0 {
+                return Ok(SubscriptionStatus {
+                    tier: "PRO".to_string(),
+                    is_pro_active: true,
+                    trial_used: true,
+                    station_name,
+                    install_id,
+                    expires_at: Some(trial_exp_str),
+                    days_remaining: Some(days_remaining),
+                    status_state: LicenseState::ProActive,
+                    message: format!("30-Day Free Trial Active ({days_remaining} days remaining)"),
+                });
+            }
+            return Ok(SubscriptionStatus {
+                tier: "FREE".to_string(),
+                is_pro_active: false,
+                trial_used: true,
+                station_name,
+                install_id,
+                expires_at: Some(trial_exp_str),
+                days_remaining: Some(days_remaining),
+                status_state: LicenseState::Expired,
+                message: format!(
+                    "30-day free trial expired {} days ago. Activate a monthly Pro key to continue.",
+                    days_remaining.abs()
+                ),
+            });
+        }
+    }
+
     Ok(SubscriptionStatus {
-        tier: "PRO".to_string(),
-        is_pro_active: true,
+        tier: "FREE".to_string(),
+        is_pro_active: false,
         trial_used,
-        station_name: payload.station,
+        station_name,
         install_id,
-        expires_at: Some(payload.expires_at),
-        days_remaining: Some(days_remaining),
-        status_state: LicenseState::ProActive,
-        message: format!("Pro Monthly Active ({days_remaining} days remaining)"),
+        expires_at: None,
+        days_remaining: None,
+        status_state: LicenseState::Free,
+        message: "Free Base Tier — Activate a monthly Pro key to unlock Auto-Texting & Client Editing.".to_string(),
     })
 }
 
@@ -308,4 +351,59 @@ pub async fn require_pro_license(
         return Err(format!("PRO subscription required: {}", status.message));
     }
     Ok(status)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ed25519_dalek::{Signer, SigningKey};
+
+    const TEST_VENDOR_SECRET: [u8; 32] = [
+        0x46, 0x53, 0x41, 0x53, 0x53, 0x49, 0x53, 0x54, 0x2d, 0x42, 0x46, 0x50, 0x2d, 0x56, 0x45,
+        0x4e, 0x44, 0x4f, 0x52, 0x2d, 0x4b, 0x45, 0x59, 0x2d, 0x32, 0x30, 0x32, 0x36, 0x2d, 0x53,
+        0x45, 0x43,
+    ];
+
+    fn mint_test_key(payload: &LicensePayload) -> String {
+        let sk = SigningKey::from_bytes(&TEST_VENDOR_SECRET);
+        let payload_b64 = URL_SAFE_NO_PAD.encode(serde_json::to_vec(payload).unwrap());
+        let sig = sk.sign(payload_b64.as_bytes());
+        format!("FSA-PRO-{payload_b64}.{}", URL_SAFE_NO_PAD.encode(sig.to_bytes()))
+    }
+
+    #[tokio::test]
+    async fn test_public_key_verification_station_binding_and_clock_rollback() {
+        let pool = crate::db::init_memory_db().await.unwrap();
+        let now = DateTime::parse_from_rfc3339("2026-11-25T10:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let install_id = get_or_create_install_id(&pool).await.unwrap();
+
+        let wrong_station_key = mint_test_key(&LicensePayload {
+            station: "Other".into(),
+            install_id: "STN-0000-0000".into(),
+            tier: "PRO".into(),
+            issued_at: "2026-11-25".into(),
+            expires_at: "2026-12-25".into(),
+        });
+        assert!(activate_license_key(&pool, &wrong_station_key, now).await.is_err());
+
+        let valid_key = mint_test_key(&LicensePayload {
+            station: "BFP Central".into(),
+            install_id: install_id.clone(),
+            tier: "PRO".into(),
+            issued_at: "2026-11-25".into(),
+            expires_at: "2026-12-25".into(),
+        });
+        let status = activate_license_key(&pool, &valid_key, now).await.unwrap();
+        assert!(status.is_pro_active);
+        assert_eq!(status.status_state, LicenseState::ProActive);
+
+        let rolled_back = DateTime::parse_from_rfc3339("2026-11-20T10:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let tampered = get_subscription_status(&pool, rolled_back).await.unwrap();
+        assert!(!tampered.is_pro_active);
+        assert_eq!(tampered.status_state, LicenseState::ClockTampered);
+    }
 }

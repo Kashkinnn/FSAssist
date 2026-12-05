@@ -3,6 +3,9 @@ use crate::clients::{
     seed_demo_clients, update_client, ClientFilter, ClientInput, ClientRecord, RenewClientInput,
     RenewalHistoryEntry,
 };
+use crate::db::{
+    append_audit_log, get_app_state, list_audit_logs, set_app_state, AuditLogEntry,
+};
 use crate::excel::{
     export_clients_csv, export_clients_xlsx, import_spreadsheet, preview_spreadsheet,
     ColumnMapping, DuplicateStrategy, ImportPreview, ImportSummary,
@@ -38,7 +41,20 @@ pub async fn cmd_create_client(
 ) -> Result<ClientRecord, String> {
     require_pro_license(&state.0, Utc::now()).await?;
     let today = Utc::now().date_naive();
-    create_client(&state.0, input, today).await
+    let created = create_client(&state.0, input, today).await?;
+    let _ = append_audit_log(
+        &state.0,
+        "CREATE_CLIENT",
+        "CLIENT",
+        &created.business_name,
+        &format!(
+            "Created {} record {} (ID: {}, Occupancy: {}).",
+            created.certificate_type, created.record_number, created.id_number, created.occupancy_type
+        ),
+        &Utc::now().to_rfc3339(),
+    )
+    .await;
+    Ok(created)
 }
 
 #[tauri::command]
@@ -49,12 +65,35 @@ pub async fn cmd_update_client(
 ) -> Result<ClientRecord, String> {
     require_pro_license(&state.0, Utc::now()).await?;
     let today = Utc::now().date_naive();
-    update_client(&state.0, id, input, today).await
+    let updated = update_client(&state.0, id, input, today).await?;
+    let _ = append_audit_log(
+        &state.0,
+        "UPDATE_CLIENT",
+        "CLIENT",
+        &updated.business_name,
+        &format!(
+            "Updated client details / remarks for {} (FSIC: {}).",
+            updated.record_number, updated.fsic_number
+        ),
+        &Utc::now().to_rfc3339(),
+    )
+    .await;
+    Ok(updated)
 }
 
 #[tauri::command]
 pub async fn cmd_delete_client(state: State<'_, AppDb>, id: i64) -> Result<(), String> {
-    delete_client(&state.0, id).await
+    delete_client(&state.0, id).await?;
+    let _ = append_audit_log(
+        &state.0,
+        "DELETE_CLIENT",
+        "CLIENT",
+        &format!("Client #{id}"),
+        &format!("Deleted client record ID #{id}."),
+        &Utc::now().to_rfc3339(),
+    )
+    .await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -65,7 +104,21 @@ pub async fn cmd_renew_client(
 ) -> Result<ClientRecord, String> {
     require_pro_license(&state.0, Utc::now()).await?;
     let today = Utc::now().date_naive();
-    renew_client(&state.0, id, input, today).await
+    let renewed = renew_client(&state.0, id, input, today).await?;
+    let _ = append_audit_log(
+        &state.0,
+        "RENEW_CLIENT",
+        "CLIENT",
+        &renewed.business_name,
+        &format!(
+            "Renewed certificate to {} (Expires: {}); previous cycle archived.",
+            renewed.fsic_number,
+            renewed.expiration_date.as_deref().unwrap_or("N/A")
+        ),
+        &Utc::now().to_rfc3339(),
+    )
+    .await;
+    Ok(renewed)
 }
 
 #[tauri::command]
@@ -199,5 +252,58 @@ pub async fn cmd_activate_demo_pro_license(
     state: State<'_, AppDb>,
     station_name: Option<String>,
 ) -> Result<SubscriptionStatus, String> {
-    activate_one_time_free_trial(&state.0, station_name, Utc::now()).await
+    let status = activate_one_time_free_trial(&state.0, station_name, Utc::now()).await?;
+    let _ = append_audit_log(
+        &state.0,
+        "ACTIVATE_TRIAL",
+        "SUBSCRIPTION",
+        &status.station_name,
+        &format!(
+            "Activated one-time 30-day free trial (Expires: {}).",
+            status.expires_at.as_deref().unwrap_or("N/A")
+        ),
+        &Utc::now().to_rfc3339(),
+    )
+    .await;
+    Ok(status)
+}
+
+#[tauri::command]
+pub async fn cmd_list_audit_logs(state: State<'_, AppDb>) -> Result<Vec<AuditLogEntry>, String> {
+    list_audit_logs(&state.0).await
+}
+
+#[tauri::command]
+pub async fn cmd_get_station_location(state: State<'_, AppDb>) -> Result<String, String> {
+    let loc = get_app_state(&state.0, "station_location")
+        .await
+        .map_err(|e| e.to_string())?
+        .unwrap_or_else(|| "Local Fire Station".to_string());
+    Ok(loc)
+}
+
+#[tauri::command]
+pub async fn cmd_save_station_location(
+    state: State<'_, AppDb>,
+    location: String,
+) -> Result<String, String> {
+    let cleaned = if location.trim().is_empty() {
+        "Local Fire Station".to_string()
+    } else {
+        location.trim().to_string()
+    };
+    let now = Utc::now().to_rfc3339();
+    set_app_state(&state.0, "station_location", &cleaned, &now)
+        .await
+        .map_err(|e| e.to_string())?;
+    let _ = append_audit_log(
+        &state.0,
+        "UPDATE_STATION_LOCATION",
+        "SETTINGS",
+        &cleaned,
+        &format!("Updated station header location to \"FSAssist - {cleaned}\"."),
+        &now,
+    )
+    .await;
+    Ok(cleaned)
 }

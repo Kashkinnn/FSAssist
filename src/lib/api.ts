@@ -343,6 +343,9 @@ function appendAuditLog(
 }
 
 export async function listAuditLogs(): Promise<AuditLogEntry[]> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<AuditLogEntry[]>("cmd_list_audit_logs");
+  }
   return [...mockStore.auditLogs];
 }
 
@@ -976,10 +979,20 @@ export async function exportClientsXlsx(
 }
 
 export async function getStationLocation(): Promise<string> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<string>("cmd_get_station_location");
+  }
   return mockStore.stationLocation;
 }
 
 export async function saveStationLocation(location: string): Promise<string> {
+  if (isTauriRuntime()) {
+    const saved = await tauriInvoke<string>("cmd_save_station_location", {
+      location,
+    });
+    notifyListeners();
+    return saved;
+  }
   const cleaned = location.trim() || "Local Fire Station";
   mockStore.stationLocation = cleaned;
   try {
