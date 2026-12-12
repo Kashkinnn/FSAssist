@@ -1,4 +1,7 @@
+import React from "react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, beforeEach } from "vitest";
+import { App } from "../App";
 import {
   changeAdminPassword,
   checkGithubUpdate,
@@ -190,5 +193,158 @@ describe("Station Admin Auth, 3-Way Password Reset, Save-As Exports & GitHub Upd
     expect(res.update_available).toBe(true);
     expect(res.latest_version).toBe("0.3.0");
     expect(res.asset_name).toBe("FSAssist_0.3.0_x64-setup.exe");
+  });
+
+  it("renders AuthGate first-run registration, Absos bottom-left logo & copyright, logout lock, and Recovery Key forgot-password UI flow with zero emojis", async () => {
+    window.location.hash = "#/";
+    render(<App />);
+
+    // First run shows Create Station Admin Account + Absos logo & copyright
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /Create Station Admin Account/i })
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByAltText("Absos Logo")).toBeInTheDocument();
+    expect(
+      screen.getByText(/© 2026 Absos\. All rights reserved\./i)
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Admin Name \/ Rank/i), {
+      target: { value: "SFO2 Marco Reyes" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Username/i), {
+      target: { value: "admin.poblacion" },
+    });
+    fireEvent.change(screen.getByLabelText(/Recovery Email/i), {
+      target: { value: "marco.reyes@bfp.gov.ph" },
+    });
+    fireEvent.change(screen.getByLabelText(/Admin Mobile/i), {
+      target: { value: "09175550100" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password/i), {
+      target: { value: "FireStation#2026" },
+    });
+    fireEvent.change(screen.getByLabelText(/Confirm Password/i), {
+      target: { value: "FireStation#2026" },
+    });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Create Admin Account/i })
+    );
+
+    // Emergency Recovery Key dialog appears
+    const keyCodeEl = await screen.findByTestId("generated-recovery-key");
+    const savedRecoveryKey = keyCodeEl.textContent || "";
+    expect(savedRecoveryKey).toMatch(/^FSA-REC-/);
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /I Have Saved My Recovery Key/i,
+      })
+    );
+
+    // Now inside main workspace with persistent left sidebar + Absos bottom-left attribution
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /Business Permits \(FSIC\)/i })
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByAltText("Absos Logo")).toBeInTheDocument();
+
+    // Ensure ZERO Unicode emojis exist anywhere in rendered UI
+    expect(/\p{Emoji_Presentation}/u.test(document.body.textContent || "")).toBe(
+      false
+    );
+
+    // Click Log Out in sidebar -> returns to Sign In gate
+    fireEvent.click(screen.getByRole("button", { name: /Log Out/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /Sign In to FSAssist/i })
+      ).toBeInTheDocument();
+    });
+
+    // Forgot password -> Recovery Key tab -> reset password
+    fireEvent.click(screen.getByRole("button", { name: /Forgot password\?/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Recovery Key/i }));
+
+    fireEvent.change(screen.getByLabelText(/Emergency Recovery Key/i), {
+      target: { value: savedRecoveryKey },
+    });
+    fireEvent.change(screen.getByLabelText(/^New Password/i), {
+      target: { value: "NewStationPass#2027" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Reset Password/i })
+    );
+
+    // Rotated key confirmation shown, then workspace opens
+    const dismissRotated = await screen.findByRole("button", {
+      name: /I Have Saved My Recovery Key/i,
+    });
+    fireEvent.click(dismissRotated);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /Business Permits \(FSIC\)/i })
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("checks GitHub for updates on startup and when Check for Updates button is pressed, and triggers Save-As popup on Export buttons", async () => {
+    resetMockBackendState(); // pre-authenticated admin
+    window.location.hash = "#/";
+    setMockUpdateCheckResponse({
+      current_version: "0.2.0",
+      latest_version: "0.3.0",
+      update_available: true,
+      release_title: "FSAssist v0.3.0",
+      release_notes: "Faster search and new reports",
+      published_at: "2026-12-20T00:00:00Z",
+      asset_name: "FSAssist_0.3.0_x64-setup.exe",
+      asset_url:
+        "https://github.com/Kashkinnn/FSAssist/releases/download/v0.3.0/FSAssist_0.3.0_x64-setup.exe",
+      asset_size: 7200000,
+      checksum_url: null,
+      html_url: "https://github.com/Kashkinnn/FSAssist/releases/tag/v0.3.0",
+    });
+
+    render(<App />);
+
+    // Startup auto-update check opens UpdateModal
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", {
+          name: /New Update Available — v0\.3\.0/i,
+        })
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Remind Me Later/i }));
+
+    // Manual Check for Updates button in sidebar re-opens UpdateModal
+    fireEvent.click(
+      screen.getByRole("button", { name: /Check for Updates|Update Available/i })
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/Download & Install Update/i)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Remind Me Later/i }));
+
+    // Export Excel button on workspace opens Save-As resolver and toasts chosen path
+    let askedExtension = "";
+    setMockSaveDialogResolver(async (defaultName, ext) => {
+      askedExtension = ext;
+      return `D:\\StationExports\\${defaultName}`;
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Export Excel/i }));
+    await waitFor(() => {
+      expect(askedExtension).toBe("xlsx");
+      expect(
+        screen.getByText(/D:\\StationExports\\/i)
+      ).toBeInTheDocument();
+    });
   });
 });

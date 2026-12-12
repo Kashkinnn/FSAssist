@@ -34,7 +34,7 @@ export function ReportsPage() {
     if (!subscription?.is_pro_active) {
       pushToast(
         "error",
-        "Pro subscription required to print official 1-Month Renewal Notices."
+        "Pro subscription required to print official 30-day renewal rosters."
       );
       navigate("/subscription");
       return;
@@ -43,21 +43,21 @@ export function ReportsPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 print:hidden">
         <div>
-          <h1 className="font-display text-lg font-bold text-fg">
-            Printable 1-Month Renewal Notices &amp; FSI Summary
+          <h1 className="font-display text-xl font-bold text-fg">
+            Printable Renewal Notices &amp; Summary
           </h1>
-          <p className="text-xs text-muted">
-            Print-ready BFP station roster (TitleBar and Header automatically
-            hide during printing)
+          <p className="mt-0.5 text-sm text-muted">
+            Print-ready 30-day renewal roster (sidebar and window bar hide
+            automatically when printing)
           </p>
         </div>
 
         <Button variant="primary" onClick={handlePrint}>
           <Printer className="h-4 w-4" />
-          <span>Print 1-Month Renewal Roster</span>
+          <span>Print Renewal Roster</span>
           {!subscription?.is_pro_active && <Lock className="h-3.5 w-3.5" />}
         </Button>
       </div>
@@ -70,40 +70,42 @@ export function ReportsPage() {
           <h2 className="mt-1 font-display text-xl font-bold text-fg">
             {subscription?.station_name || "BFP Local Fire Station"}
           </h2>
-          <p className="text-xs text-muted">
-            Mandatory 1-Month (30-Day) FSIC Renewal Reminder Roster
+          <p className="text-sm text-muted">
+            30-Day Fire Safety Inspection Certificate Renewal Roster
           </p>
         </div>
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="w-full border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-border bg-surface-2/60 text-muted">
-                <th className="p-2">No. / ID #</th>
-                <th className="p-2">Business Name</th>
-                <th className="p-2">Owner / Representative</th>
-                <th className="p-2">Mobile</th>
-                <th className="p-2">FSIC #</th>
-                <th className="p-2">Expiration Date</th>
-                <th className="p-2">Countdown</th>
-                <th className="p-2">SMS Reminder</th>
+              <tr className="border-b border-border bg-surface-2/60 text-xs font-semibold uppercase tracking-wider text-muted">
+                <th className="px-3 py-2.5">No. / ID #</th>
+                <th className="px-3 py-2.5">Business Name</th>
+                <th className="px-3 py-2.5">Owner / Representative</th>
+                <th className="px-3 py-2.5">Mobile</th>
+                <th className="px-3 py-2.5">Certificate #</th>
+                <th className="px-3 py-2.5">Expires</th>
+                <th className="px-3 py-2.5">Status</th>
+                <th className="px-3 py-2.5">SMS</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {expiringClients.map((c) => (
                 <tr key={c.id}>
-                  <td className="p-2 font-semibold">
+                  <td className="px-3 py-2.5 font-semibold">
                     {c.record_number} ({c.id_number})
                   </td>
-                  <td className="p-2 font-semibold">{c.business_name}</td>
-                  <td className="p-2">{c.owner_name}</td>
-                  <td className="p-2">{c.mobile_number || "—"}</td>
-                  <td className="p-2">{c.fsic_number || "—"}</td>
-                  <td className="p-2">{c.expiration_date || "—"}</td>
-                  <td className="p-2">
+                  <td className="px-3 py-2.5 font-semibold">
+                    {c.business_name}
+                  </td>
+                  <td className="px-3 py-2.5">{c.owner_name}</td>
+                  <td className="px-3 py-2.5">{c.mobile_number || "—"}</td>
+                  <td className="px-3 py-2.5">{c.fsic_number || "—"}</td>
+                  <td className="px-3 py-2.5">{c.expiration_date || "—"}</td>
+                  <td className="px-3 py-2.5">
                     <Badge variant="warn">{c.countdown_badge}</Badge>
                   </td>
-                  <td className="p-2">{c.reminder_status}</td>
+                  <td className="px-3 py-2.5 text-xs">{c.reminder_status}</td>
                 </tr>
               ))}
             </tbody>

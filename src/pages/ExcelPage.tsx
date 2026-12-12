@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Download, FileSpreadsheet, Lock, Upload } from "lucide-react";
+import {
+  Download,
+  FileSpreadsheet,
+  FolderOpen,
+  Lock,
+  Upload,
+} from "lucide-react";
 import {
   Badge,
   Button,
@@ -10,11 +16,12 @@ import {
   useToast,
 } from "../components/ui";
 import {
-  exportClientsCsv,
-  exportClientsXlsx,
   getSubscriptionStatus,
   importSpreadsheet,
+  pickSpreadsheetFile,
   previewSpreadsheet,
+  promptAndExportCsv,
+  promptAndExportXlsx,
   subscribeStateChange,
 } from "../lib/api";
 import {
@@ -32,6 +39,7 @@ export function ExcelPage() {
   const navigate = useNavigate();
   const { pushToast } = useToast();
 
+  const [selectedFilePath, setSelectedFilePath] = useState<string | null>(null);
   const [csvContent, setCsvContent] = useState(SAMPLE_CSV_CONTENT);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping | null>(null);
@@ -48,10 +56,32 @@ export function ExcelPage() {
     });
   }, []);
 
+  const handleBrowseFile = async () => {
+    try {
+      const picked = await pickSpreadsheetFile();
+      if (!picked) return;
+      setSelectedFilePath(picked);
+      const p = await previewSpreadsheet(picked);
+      setPreview(p);
+      setMapping(p.suggested_mapping);
+      pushToast(
+        "info",
+        `Loaded ${p.total_rows} row(s) from ${picked}. Verify column matches below.`
+      );
+    } catch (err) {
+      pushToast("error", (err as Error).message);
+    }
+  };
+
   const handlePreview = async () => {
-    const p = await previewSpreadsheet(csvContent);
-    setPreview(p);
-    setMapping(p.suggested_mapping);
+    try {
+      const source = selectedFilePath || csvContent;
+      const p = await previewSpreadsheet(source);
+      setPreview(p);
+      setMapping(p.suggested_mapping);
+    } catch (err) {
+      pushToast("error", (err as Error).message);
+    }
   };
 
   const handleImport = async () => {
@@ -65,7 +95,8 @@ export function ExcelPage() {
       return;
     }
     try {
-      const summary = await importSpreadsheet(csvContent, mapping, strategy);
+      const source = selectedFilePath || csvContent;
+      const summary = await importSpreadsheet(source, mapping, strategy);
       pushToast(
         "success",
         `Import complete: ${summary.imported_new} added, ${summary.updated_existing} updated, ${summary.skipped_duplicates} skipped.`
@@ -77,38 +108,50 @@ export function ExcelPage() {
   };
 
   const handleExportCsv = async () => {
-    const count = await exportClientsCsv();
-    pushToast(
-      "success",
-      `Exported ${count} client record(s) to BFP_FSAssist_Export.csv`
-    );
+    try {
+      const res = await promptAndExportCsv();
+      if (!res.cancelled && res.path) {
+        pushToast(
+          "success",
+          `Exported ${res.count} record(s) to ${res.path}`
+        );
+      }
+    } catch (err) {
+      pushToast("error", (err as Error).message);
+    }
   };
 
   const handleExportXlsx = async () => {
-    const count = await exportClientsXlsx();
-    pushToast(
-      "success",
-      `Exported ${count} record(s) to formatted BFP_FSIC_Report.xlsx`
-    );
+    try {
+      const res = await promptAndExportXlsx();
+      if (!res.cancelled && res.path) {
+        pushToast(
+          "success",
+          `Exported ${res.count} record(s) to ${res.path}`
+        );
+      }
+    } catch (err) {
+      pushToast("error", (err as Error).message);
+    }
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h1 className="font-display text-lg font-bold text-fg">
-          Excel (.xlsx &amp; .csv) Import &amp; Export Center
+        <h1 className="font-display text-xl font-bold text-fg">
+          Spreadsheet Import &amp; Export
         </h1>
-        <p className="text-xs text-muted">
-          Transition seamlessly from manual station spreadsheets with tolerant
-          BFP column mapping and automatic +1 year expiration derivation
+        <p className="mt-0.5 text-sm text-muted">
+          Import existing station Excel (.xlsx) or .CSV files and export all
+          records to a folder of your choice anytime
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <Card className="lg:col-span-2 space-y-4">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card className="space-y-4 p-5 lg:col-span-2">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-bold text-fg">
-              1. Import Station Spreadsheet (.xlsx / .csv)
+            <h2 className="font-display text-base font-bold text-fg">
+              1. Import Spreadsheet (.xlsx or .csv)
             </h2>
             <Badge variant={subscription?.is_pro_active ? "success" : "warn"}>
               {!subscription?.is_pro_active && <Lock className="h-3 w-3" />}
@@ -116,40 +159,72 @@ export function ExcelPage() {
             </Badge>
           </div>
 
-          <div className="space-y-2 text-xs">
-            <label className="block font-semibold text-fg">
-              Paste or Load Station Spreadsheet Rows (CSV / Excel Preview)
-            </label>
-            <Textarea
-              rows={5}
-              value={csvContent}
-              onChange={(e) => setCsvContent(e.target.value)}
-              className="font-mono text-xs"
-            />
-            <div className="flex justify-end">
-              <Button size="sm" variant="secondary" onClick={handlePreview}>
-                <Upload className="h-3.5 w-3.5" />
-                <span>Preview Columns &amp; Auto-Map Headers</span>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-2/40 p-3.5 text-sm">
+            <div>
+              <div className="font-semibold text-fg">
+                {selectedFilePath
+                  ? `Selected File: ${selectedFilePath}`
+                  : "Choose an Excel (.xlsx) or CSV (.csv) file from your computer"}
+              </div>
+              <div className="text-xs text-muted">
+                Columns are automatically matched and missing expiration dates
+                default to Date Issued + 1 year.
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {selectedFilePath && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setSelectedFilePath(null)}
+                >
+                  Clear File
+                </Button>
+              )}
+              <Button size="sm" variant="secondary" onClick={handleBrowseFile}>
+                <FolderOpen className="h-4 w-4 text-accent" />
+                <span>Browse File...</span>
               </Button>
             </div>
           </div>
 
+          {!selectedFilePath && (
+            <div className="space-y-2 text-sm">
+              <label className="block text-xs font-semibold text-fg">
+                Or Paste CSV Rows Directly
+              </label>
+              <Textarea
+                rows={5}
+                value={csvContent}
+                onChange={(e) => setCsvContent(e.target.value)}
+                className="font-mono text-xs"
+              />
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <Button size="md" variant="secondary" onClick={handlePreview}>
+              <Upload className="h-4 w-4" />
+              <span>Preview &amp; Match Columns</span>
+            </Button>
+          </div>
+
           {preview && mapping && (
-            <div className="space-y-4 rounded-xl border border-border bg-surface-2/40 p-4 text-xs">
-              <div className="flex items-center justify-between">
+            <div className="space-y-4 rounded-xl border border-border bg-surface-2/40 p-4 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-bold text-fg">
-                  Detected {preview.headers.length} Columns &amp;{" "}
+                  Found {preview.headers.length} Columns &amp;{" "}
                   {preview.total_rows} Data Row(s)
                 </span>
                 <Select
-                  className="w-56"
+                  className="w-60"
                   value={strategy}
                   onChange={(e) =>
                     setStrategy(e.target.value as DuplicateStrategy)
                   }
                 >
                   <option value="SkipDuplicates">
-                    Skip Duplicate ID / FSIC #
+                    Skip Duplicate ID / Certificate #
                   </option>
                   <option value="UpdateExisting">
                     Update Existing Records
@@ -158,26 +233,26 @@ export function ExcelPage() {
                 </Select>
               </div>
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
                 {(
                   [
-                    ["record_number", "Map Number"],
-                    ["id_number", "Map ID Number"],
-                    ["business_name", "Map Business Name"],
-                    ["owner_name", "Map Owner/Representative"],
-                    ["mobile_number", "Map Mobile Number"],
-                    ["io_date_issued", "Map IO Date Issued"],
-                    ["notice_of_fsi", "Map Notice of FSI"],
-                    ["inspection_team", "Map Inspection Team"],
-                    ["fsic_number", "Map FSIC Number"],
-                    ["fsic_date_issued", "Map FSIC Date Issued"],
-                    ["expiration_date", "Map Expiration Date"],
+                    ["record_number", "Record Number"],
+                    ["id_number", "ID Number"],
+                    ["business_name", "Business Name"],
+                    ["owner_name", "Owner / Representative"],
+                    ["mobile_number", "Mobile Number"],
+                    ["io_date_issued", "IO Date Issued"],
+                    ["notice_of_fsi", "Notice of FSI"],
+                    ["inspection_team", "Inspection Team"],
+                    ["fsic_number", "FSIC / FSEC Number"],
+                    ["fsic_date_issued", "FSIC Date Issued"],
+                    ["expiration_date", "Expiration Date"],
                   ] as [keyof ColumnMapping, string][]
                 ).map(([fieldKey, label]) => (
                   <div key={fieldKey}>
                     <label
                       htmlFor={`map-${fieldKey}`}
-                      className="mb-1 block text-[11px] font-semibold text-muted"
+                      className="mb-1 block text-xs font-semibold text-muted"
                     >
                       {label}
                     </label>
@@ -207,9 +282,9 @@ export function ExcelPage() {
               </div>
 
               <div className="flex justify-end">
-                <Button size="sm" variant="primary" onClick={handleImport}>
-                  <FileSpreadsheet className="h-3.5 w-3.5" />
-                  <span>Confirm &amp; Import {preview.total_rows} Record(s)</span>
+                <Button size="md" variant="primary" onClick={handleImport}>
+                  <FileSpreadsheet className="h-4 w-4" />
+                  <span>Import {preview.total_rows} Record(s)</span>
                   {!subscription?.is_pro_active && (
                     <Lock className="h-3.5 w-3.5" />
                   )}
@@ -219,16 +294,16 @@ export function ExcelPage() {
           )}
         </Card>
 
-        <Card className="space-y-4">
-          <h2 className="font-display text-sm font-bold text-fg">
+        <Card className="space-y-4 p-5">
+          <h2 className="font-display text-base font-bold text-fg">
             2. Export Station Records
           </h2>
-          <p className="text-xs text-muted">
-            Your data stays 100% local. Both raw CSV backups and formatted BFP
-            Excel (.xlsx) exports are always unlocked and free.
+          <p className="text-sm text-muted">
+            Clicking either button opens a Save-As window so you choose the
+            exact folder and file name. Exports are always free and unlocked.
           </p>
 
-          <div className="space-y-2.5">
+          <div className="space-y-3 pt-1">
             <Button
               variant="secondary"
               className="w-full justify-between"
@@ -236,7 +311,7 @@ export function ExcelPage() {
             >
               <span className="flex items-center gap-2">
                 <Download className="h-4 w-4" />
-                <span>Export All to Raw .CSV</span>
+                <span>Export as .CSV File</span>
               </span>
               <Badge variant="success">FREE</Badge>
             </Button>
@@ -248,7 +323,7 @@ export function ExcelPage() {
             >
               <span className="flex items-center gap-2">
                 <FileSpreadsheet className="h-4 w-4" />
-                <span>Export BFP Formatted .XLSX</span>
+                <span>Export as Excel (.XLSX)</span>
               </span>
               <Badge variant="success">FREE</Badge>
             </Button>

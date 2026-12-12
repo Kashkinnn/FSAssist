@@ -47,8 +47,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     };
 
     const sizes: Record<string, string> = {
-      sm: "rounded-lg px-2.5 py-1.5 text-xs",
-      md: "rounded-lg px-3 py-2 text-sm",
+      sm: "rounded-lg px-3 py-1.5 text-xs font-semibold",
+      md: "rounded-lg px-3.5 py-2 text-sm font-semibold",
     };
 
     return (

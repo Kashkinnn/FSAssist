@@ -398,8 +398,7 @@ function createFreshStore(opts?: { unauthenticated?: boolean }): LocalStoreState
 }
 
 // In a live browser tab (outside Vitest), start unauthenticated so first-run setup & login work identically to desktop
-const isVitestEnv =
-  typeof process !== "undefined" && Boolean(process.env?.VITEST);
+const isVitestEnv = import.meta.env.MODE === "test";
 let mockStore: LocalStoreState = createFreshStore({
   unauthenticated: !isVitestEnv,
 });
