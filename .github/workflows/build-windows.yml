@@ -53,5 +53,8 @@ jobs:
           $files += Get-ChildItem -Path "target/release/bundle/nsis/*.exe" | ForEach-Object { $_.FullName }
           $files += Get-ChildItem -Path "target/release/bundle/msi/*.msi" | ForEach-Object { $_.FullName }
           if ($files.Count -eq 0) { throw "No installer files found to attach to release." }
+          $sums = $files | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), (Split-Path $_ -Leaf) }
+          Set-Content -Path checksums.txt -Value $sums -Encoding ascii
+          $files += (Resolve-Path checksums.txt).Path
           $notes = "FSAssist $tag Windows installers.`n`n- Recommended setup: .exe (NSIS)`n- Enterprise setup: .msi`n`nNote: Unsigned build - if Windows SmartScreen appears, click More info -> Run anyway."
           gh release create $tag @files --title "FSAssist $tag (Windows Installer)" --notes $notes

@@ -418,4 +418,52 @@ mod tests {
         )
         .is_err());
     }
+
+    #[test]
+    fn test_version_0_2_0_installer_branding_and_terms_and_conditions() {
+        let manifest_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.2.0");
+
+        let pkg_json: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(manifest_dir.join("../package.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(pkg_json["version"].as_str(), Some("0.2.0"));
+
+        let tauri_conf: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(manifest_dir.join("tauri.conf.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(tauri_conf["version"].as_str(), Some("0.2.0"));
+
+        let bundle = &tauri_conf["bundle"];
+        assert_eq!(bundle["publisher"].as_str(), Some("Absos"));
+        assert!(bundle["copyright"]
+            .as_str()
+            .unwrap_or("")
+            .contains("Absos"));
+        assert_eq!(
+            bundle["licenseFile"].as_str(),
+            Some("TERMS_AND_CONDITIONS.txt")
+        );
+        assert_eq!(
+            bundle["windows"]["nsis"]["installerIcon"].as_str(),
+            Some("icons/icon.ico")
+        );
+        assert_eq!(
+            bundle["windows"]["nsis"]["uninstallerIcon"].as_str(),
+            Some("icons/icon.ico")
+        );
+        assert!(manifest_dir.join("icons/icon.ico").exists());
+
+        let terms =
+            std::fs::read_to_string(manifest_dir.join("TERMS_AND_CONDITIONS.txt")).unwrap();
+        let lower = terms.to_lowercase();
+        assert!(terms.contains("Absos"));
+        assert!(lower.contains("not collect"));
+        assert!(lower.contains("local"));
+        assert!(lower.contains("reverse-engineer") || lower.contains("reverse engineer"));
+        assert!(terms.contains("AS IS"));
+        assert!(lower.contains("ownership"));
+    }
 }

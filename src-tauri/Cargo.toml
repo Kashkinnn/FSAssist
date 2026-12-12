@@ -1,6 +1,6 @@
 [package]
 name = "fsassist"
-version = "0.1.0"
+version = "0.2.0"
 description = "BFP Local Fire Station Inspection, Renewal & Auto-Texting Desktop Utility"
 authors = ["FSAssist"]
 edition = "2021"

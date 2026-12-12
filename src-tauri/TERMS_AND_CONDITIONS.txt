@@ -1,0 +1,21 @@
+FSAssist - Terms and Conditions
+Copyright (c) 2026 Absos. All rights reserved.
+
+Please read these terms carefully. By installing or using FSAssist you agree to them.
+
+1. ZERO DATA COLLECTION
+Absos and the developer do not collect, transmit, track, or store any personal data, business owner records, inspection certificates, phone numbers, or login credentials on any external server. FSAssist contains no analytics and no telemetry.
+
+2. ALL DATA IS LOCAL
+Every record you enter is stored only in a local SQLite database on this computer. The only network connections FSAssist makes are: (a) checking GitHub for software updates, (b) sending password-reset emails through the SMTP account you configure, and (c) sending SMS through the phone or modem you connect. You control all of these.
+
+3. PROTECTION OF THE APPLICATION
+FSAssist is proprietary software owned by Absos. You may not reverse-engineer, decompile, or modify it, tamper with its license verification, redistribute altered copies, or share a station-bound subscription key with other installations.
+
+4. PROTECTION OF THE DEVELOPER
+FSAssist is provided "AS IS", without warranty of any kind. To the maximum extent permitted by law, Absos and the developer are not liable for any indirect, incidental, or consequential damages, including missed or undelivered SMS reminders caused by SIM, carrier, or hardware failure, incorrect system clock settings, or loss of local data. You are responsible for keeping regular backups (CSV/Excel export) and for verifying official BFP records.
+
+5. PROTECTION OF THE USER
+You retain full ownership of all data you enter. Even if a paid subscription expires, you can still view your existing records and export them to .CSV and .XLSX at no cost. Your data is never held hostage, and your password is stored only as a salted hash on your own computer.
+
+If you do not agree to these terms, do not install or use FSAssist.
