@@ -1,3 +1,4 @@
+pub mod auth;
 pub mod clients;
 pub mod commands;
 pub mod countdown;
@@ -22,9 +23,23 @@ pub fn run() {
             let pool = tauri::async_runtime::block_on(db::init_db(&db_path))
                 .expect("failed to initialize local FSAssist SQLite database");
             app.manage(commands::AppDb(pool));
+            app.manage(auth::AuthSession::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::cmd_get_auth_status,
+            commands::cmd_register_admin,
+            commands::cmd_login_admin,
+            commands::cmd_logout_admin,
+            commands::cmd_change_admin_password,
+            commands::cmd_update_admin_profile,
+            commands::cmd_regenerate_recovery_key,
+            commands::cmd_get_smtp_config,
+            commands::cmd_save_smtp_config,
+            commands::cmd_send_test_smtp_email,
+            commands::cmd_request_password_reset_code,
+            commands::cmd_reset_password_with_code,
+            commands::cmd_reset_password_with_recovery_key,
             commands::cmd_list_clients,
             commands::cmd_create_client,
             commands::cmd_update_client,

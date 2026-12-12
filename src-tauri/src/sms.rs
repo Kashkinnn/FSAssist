@@ -249,6 +249,23 @@ async fn execute_transport(
     }
 }
 
+pub async fn send_raw_sms_via_hardware(
+    pool: &SqlitePool,
+    recipient_raw: &str,
+    message: &str,
+) -> Result<String, String> {
+    let cfg = get_sms_config(pool).await?;
+    if cfg.mode == SmsTransportMode::Simulator {
+        return Err(
+            "SMS mode is set to Simulator (no real SMS hardware connected). Connect your station Android phone or USB GSM modem, or reset using Email Code or your Emergency Recovery Key."
+                .to_string(),
+        );
+    }
+    let normalized = normalize_ph_mobile(recipient_raw)?;
+    execute_transport(&cfg, &normalized, message).await?;
+    Ok(normalized)
+}
+
 pub async fn dispatch_single_sms(
     pool: &SqlitePool,
     client_id: i64,

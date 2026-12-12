@@ -4,6 +4,7 @@ use std::path::Path;
 use std::str::FromStr;
 
 const MIGRATION_0001: &str = include_str!("../migrations/0001_init.sql");
+const MIGRATION_0002: &str = include_str!("../migrations/0002_auth_and_smtp.sql");
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct AuditLogEntry {
@@ -25,6 +26,7 @@ pub async fn init_db(db_path: &Path) -> Result<SqlitePool, sqlx::Error> {
         .foreign_keys(true);
     let pool = SqlitePool::connect_with(opts).await?;
     sqlx::raw_sql(MIGRATION_0001).execute(&pool).await?;
+    sqlx::raw_sql(MIGRATION_0002).execute(&pool).await?;
     Ok(pool)
 }
 
@@ -34,6 +36,7 @@ pub async fn init_memory_db() -> Result<SqlitePool, sqlx::Error> {
         .foreign_keys(true);
     let pool = SqlitePool::connect_with(opts).await?;
     sqlx::raw_sql(MIGRATION_0001).execute(&pool).await?;
+    sqlx::raw_sql(MIGRATION_0002).execute(&pool).await?;
     Ok(pool)
 }
 
