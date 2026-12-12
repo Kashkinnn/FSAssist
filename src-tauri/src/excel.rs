@@ -300,73 +300,81 @@ pub async fn import_spreadsheet(
     Ok(summary)
 }
 
+const EXPORT_HEADERS: [&str; 17] = [
+    "Number",
+    "ID Number",
+    "Certificate Type",
+    "Business Name",
+    "Occupancy Type",
+    "Address",
+    "Name of Owner/Representative",
+    "Mobile Number",
+    "IO Date Issued",
+    "Notice of FSI",
+    "Inspection Team",
+    "FSIC Number",
+    "FSIC Date Issued",
+    "Expiration Date",
+    "Countdown",
+    "Reminder Status",
+    "Notes",
+];
+
+fn record_export_row(r: &ClientRecord) -> [&str; 17] {
+    [
+        r.record_number.as_str(),
+        r.id_number.as_str(),
+        r.certificate_type.as_str(),
+        r.business_name.as_str(),
+        r.occupancy_type.as_str(),
+        r.address.as_str(),
+        r.owner_name.as_str(),
+        r.mobile_number.as_str(),
+        r.io_date_issued.as_deref().unwrap_or(""),
+        r.notice_of_fsi.as_str(),
+        r.inspection_team.as_str(),
+        r.fsic_number.as_str(),
+        r.fsic_date_issued.as_deref().unwrap_or(""),
+        r.expiration_date.as_deref().unwrap_or(""),
+        r.countdown_badge.as_str(),
+        r.reminder_status.as_str(),
+        r.notes.as_str(),
+    ]
+}
+
 pub fn export_clients_csv(records: &[ClientRecord], path: &Path) -> Result<usize, String> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
     let mut wtr =
         csv::Writer::from_path(path).map_err(|e| format!("Failed to create CSV file: {e}"))?;
-    wtr.write_record([
-        "Number",
-        "ID Number",
-        "IO Date Issued",
-        "Notice of FSI",
-        "Inspection Team",
-        "FSIC Number",
-        "FSIC Date Issued",
-        "Expiration Date",
-        "Name of Owner/Representative",
-        "Business Name",
-        "Mobile Number",
-        "Countdown",
-        "Reminder Status",
-    ])
-    .map_err(|e| e.to_string())?;
+    wtr.write_record(EXPORT_HEADERS).map_err(|e| e.to_string())?;
 
     for r in records {
-        wtr.write_record([
-            r.record_number.as_str(),
-            r.id_number.as_str(),
-            r.io_date_issued.as_deref().unwrap_or(""),
-            r.notice_of_fsi.as_str(),
-            r.inspection_team.as_str(),
-            r.fsic_number.as_str(),
-            r.fsic_date_issued.as_deref().unwrap_or(""),
-            r.expiration_date.as_deref().unwrap_or(""),
-            r.owner_name.as_str(),
-            r.business_name.as_str(),
-            r.mobile_number.as_str(),
-            r.countdown_badge.as_str(),
-            r.reminder_status.as_str(),
-        ])
-        .map_err(|e| e.to_string())?;
+        wtr.write_record(record_export_row(r))
+            .map_err(|e| e.to_string())?;
     }
     wtr.flush().map_err(|e| e.to_string())?;
     Ok(records.len())
 }
 
 pub fn export_clients_xlsx(records: &[ClientRecord], path: &Path) -> Result<usize, String> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
     let mut workbook = Workbook::new();
     let worksheet = workbook.add_worksheet();
+    let _ = worksheet.set_name("FSAssist Records");
     let header_format = Format::new()
         .set_bold()
         .set_background_color(Color::RGB(0xC92A2A))
         .set_font_color(Color::White);
 
-    let headers = [
-        "Number",
-        "ID Number",
-        "IO Date Issued",
-        "Notice of FSI",
-        "Inspection Team",
-        "FSIC Number",
-        "FSIC Date Issued",
-        "Expiration Date",
-        "Name of Owner/Representative",
-        "Business Name",
-        "Mobile Number",
-        "Countdown",
-        "Reminder Status",
-    ];
-
-    for (col, h) in headers.iter().enumerate() {
+    for (col, h) in EXPORT_HEADERS.iter().enumerate() {
         worksheet
             .write_string_with_format(0, col as u16, *h, &header_format)
             .map_err(|e| e.to_string())?;
@@ -374,21 +382,7 @@ pub fn export_clients_xlsx(records: &[ClientRecord], path: &Path) -> Result<usiz
 
     for (idx, r) in records.iter().enumerate() {
         let row = (idx + 1) as u32;
-        let cols = [
-            r.record_number.as_str(),
-            r.id_number.as_str(),
-            r.io_date_issued.as_deref().unwrap_or(""),
-            r.notice_of_fsi.as_str(),
-            r.inspection_team.as_str(),
-            r.fsic_number.as_str(),
-            r.fsic_date_issued.as_deref().unwrap_or(""),
-            r.expiration_date.as_deref().unwrap_or(""),
-            r.owner_name.as_str(),
-            r.business_name.as_str(),
-            r.mobile_number.as_str(),
-            r.countdown_badge.as_str(),
-            r.reminder_status.as_str(),
-        ];
+        let cols = record_export_row(r);
         for (col, val) in cols.iter().enumerate() {
             worksheet
                 .write_string(row, col as u16, *val)
@@ -438,5 +432,58 @@ mod tests {
         assert_eq!(summary.imported_new, 1);
         assert_eq!(summary.skipped_duplicates, 1);
         let _ = std::fs::remove_file(&tmp_csv);
+    }
+
+    #[tokio::test]
+    async fn test_export_csv_and_xlsx_write_all_17_station_columns_to_target_path() {
+        let pool = crate::db::init_memory_db().await.unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 11, 25).unwrap();
+        let created = create_client(
+            &pool,
+            ClientInput {
+                record_number: "#088".into(),
+                id_number: "ID-2026-088".into(),
+                business_name: "Poblacion Supply House".into(),
+                owner_name: "Juan Dela Cruz".into(),
+                mobile_number: "09175550888".into(),
+                address: "45 Mabini St.".into(),
+                occupancy_type: "Mercantile".into(),
+                certificate_type: "FSIC_BUSINESS".into(),
+                io_date_issued: Some("2025-12-01".into()),
+                notice_of_fsi: "Passed".into(),
+                inspection_team: "SFO2 Reyes".into(),
+                fsic_number: "FSIC-26-088".into(),
+                fsic_date_issued: Some("2025-12-05".into()),
+                expiration_date: None,
+                notes: "Sprinkler tested".into(),
+            },
+            today,
+        )
+        .await
+        .unwrap();
+
+        let csv_out = std::env::temp_dir().join("fsassist_export_17col_test.csv");
+        let xlsx_out = std::env::temp_dir().join("fsassist_export_17col_test.xlsx");
+
+        let csv_count = export_clients_csv(&[created.clone()], &csv_out).unwrap();
+        let xlsx_count = export_clients_xlsx(&[created], &xlsx_out).unwrap();
+        assert_eq!(csv_count, 1);
+        assert_eq!(xlsx_count, 1);
+
+        let csv_text = std::fs::read_to_string(&csv_out).unwrap();
+        assert!(csv_text.contains("Certificate Type"));
+        assert!(csv_text.contains("Occupancy Type"));
+        assert!(csv_text.contains("Address"));
+        assert!(csv_text.contains("Notes"));
+        assert!(csv_text.contains("45 Mabini St."));
+        assert!(csv_text.contains("Sprinkler tested"));
+
+        let (xlsx_headers, xlsx_rows) = read_all_rows(&xlsx_out).unwrap();
+        assert_eq!(xlsx_headers.len(), 17);
+        assert_eq!(xlsx_rows.len(), 1);
+        assert!(xlsx_headers.contains(&"Certificate Type".to_string()));
+
+        let _ = std::fs::remove_file(&csv_out);
+        let _ = std::fs::remove_file(&xlsx_out);
     }
 }

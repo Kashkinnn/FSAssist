@@ -25,10 +25,11 @@ use crate::sms::{
     dispatch_due_batch_sms, dispatch_single_sms, get_due_30d_clients, get_sms_config,
     list_sms_logs, save_sms_config, BatchSmsResult, SmsConfig, SmsLogEntry,
 };
+use crate::updater::{check_github_update, download_and_install_update, UpdateCheckResult};
 use chrono::{Local, Utc};
 use sqlx::SqlitePool;
 use std::path::PathBuf;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 pub struct AppDb(pub SqlitePool);
 
@@ -534,4 +535,36 @@ pub async fn cmd_save_station_location(
     )
     .await;
     Ok(cleaned)
+}
+
+#[tauri::command]
+pub async fn cmd_check_github_update() -> Result<UpdateCheckResult, String> {
+    check_github_update().await
+}
+
+#[tauri::command]
+pub async fn cmd_download_and_install_update(
+    app: AppHandle,
+    asset_url: String,
+    asset_name: String,
+    checksum_url: Option<String>,
+) -> Result<String, String> {
+    download_and_install_update(app, asset_url, asset_name, checksum_url).await
+}
+
+#[tauri::command]
+pub async fn cmd_save_text_file(
+    auth: State<'_, AuthSession>,
+    path: String,
+    content: String,
+) -> Result<(), String> {
+    auth.require_authenticated()?;
+    let target = PathBuf::from(&path);
+    if let Some(parent) = target.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
+    std::fs::write(&target, content)
+        .map_err(|e| format!("Failed to save file to {path}: {e}"))
 }
