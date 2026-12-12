@@ -303,12 +303,26 @@ pub async fn cmd_seed_demo_clients(
     seed_demo_clients(&state.0, today).await
 }
 
+/// Export/save commands only write the file types the Save-As dialog offers.
+fn require_extension(path: &str, allowed: &[&str]) -> Result<(), String> {
+    let ext = std::path::Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_lowercase())
+        .unwrap_or_default();
+    if allowed.iter().any(|a| *a == ext) {
+        Ok(())
+    } else {
+        Err(format!("Unsupported file type. Allowed: {}.", allowed.join(", ")))
+    }
+}
+
 fn resolve_path_or_inline_csv(path_or_content: &str) -> Result<PathBuf, String> {
     let candidate = PathBuf::from(path_or_content);
     if !path_or_content.contains('\n') && candidate.exists() {
         return Ok(candidate);
     }
-    let tmp = std::env::temp_dir().join("fsassist_inline_import.csv");
+    let tmp = std::env::temp_dir().join(format!("fsassist_inline_{}.csv", uuid::Uuid::new_v4()));
     std::fs::write(&tmp, path_or_content)
         .map_err(|e| format!("Failed to buffer inline spreadsheet content: {e}"))?;
     Ok(tmp)
@@ -348,6 +362,7 @@ pub async fn cmd_export_csv(
 ) -> Result<usize, String> {
     auth.require_authenticated()?;
     let today = Local::now().date_naive();
+    require_extension(&path, &["csv"])?;
     let records = list_clients(&state.0, filter.unwrap_or_default(), today).await?;
     let count = export_clients_csv(&records, &PathBuf::from(&path))?;
     let _ = append_audit_log(
@@ -371,6 +386,7 @@ pub async fn cmd_export_xlsx(
 ) -> Result<usize, String> {
     auth.require_authenticated()?;
     let today = Local::now().date_naive();
+    require_extension(&path, &["xlsx"])?;
     let records = list_clients(&state.0, filter.unwrap_or_default(), today).await?;
     let count = export_clients_xlsx(&records, &PathBuf::from(&path))?;
     let _ = append_audit_log(
@@ -545,10 +561,12 @@ pub async fn cmd_check_github_update() -> Result<UpdateCheckResult, String> {
 #[tauri::command]
 pub async fn cmd_download_and_install_update(
     app: AppHandle,
+    auth: State<'_, AuthSession>,
     asset_url: String,
     asset_name: String,
     checksum_url: Option<String>,
 ) -> Result<String, String> {
+    auth.require_authenticated()?;
     download_and_install_update(app, asset_url, asset_name, checksum_url).await
 }
 
@@ -559,6 +577,7 @@ pub async fn cmd_save_text_file(
     content: String,
 ) -> Result<(), String> {
     auth.require_authenticated()?;
+    require_extension(&path, &["txt"])?;
     let target = PathBuf::from(&path);
     if let Some(parent) = target.parent() {
         if !parent.as_os_str().is_empty() {
@@ -567,4 +586,17 @@ pub async fn cmd_save_text_file(
     }
     std::fs::write(&target, content)
         .map_err(|e| format!("Failed to save file to {path}: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::require_extension;
+
+    #[test]
+    fn test_export_paths_are_limited_to_expected_extensions() {
+        assert!(require_extension("C:\\Users\\a\\report.XLSX", &["xlsx"]).is_ok());
+        assert!(require_extension("/tmp/out.csv", &["csv"]).is_ok());
+        assert!(require_extension("C:\\Windows\\system32\\evil.dll", &["csv"]).is_err());
+        assert!(require_extension("/tmp/noextension", &["txt"]).is_err());
+    }
 }

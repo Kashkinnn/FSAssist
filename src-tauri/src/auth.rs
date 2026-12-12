@@ -18,6 +18,96 @@ use std::sync::Mutex;
 
 const SMTP_CONFIG_KEY: &str = "smtp_config";
 const MAX_RESET_ATTEMPTS: i64 = 5;
+const AUTH_LOCKOUT_KEY: &str = "auth_lockout";
+const MAX_AUTH_FAILURES: u32 = 5;
+const AUTH_LOCKOUT_MINUTES: i64 = 15;
+const RESET_REQUEST_COOLDOWN_SECS: i64 = 60;
+const MAX_RESET_REQUESTS_PER_HOUR: i64 = 5;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct AuthLockoutState {
+    failures: u32,
+    locked_until: Option<String>,
+}
+
+async fn load_lockout(pool: &SqlitePool) -> AuthLockoutState {
+    get_app_state(pool, AUTH_LOCKOUT_KEY)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+
+async fn save_lockout(pool: &SqlitePool, state: &AuthLockoutState, now: DateTime<Utc>) {
+    if let Ok(raw) = serde_json::to_string(state) {
+        let _ = set_app_state(pool, AUTH_LOCKOUT_KEY, &raw, &now.to_rfc3339()).await;
+    }
+}
+
+/// Rejects sign-in / recovery-key attempts while the shared lockout is active.
+async fn check_lockout(pool: &SqlitePool, now: DateTime<Utc>) -> Result<(), String> {
+    let state = load_lockout(pool).await;
+    if let Some(until) = state.locked_until.as_deref() {
+        if let Ok(until_dt) = DateTime::parse_from_rfc3339(until) {
+            let until_utc = until_dt.with_timezone(&Utc);
+            if now < until_utc {
+                let mins = ((until_utc - now).num_seconds() + 59) / 60;
+                return Err(format!(
+                    "Too many failed attempts. Try again in {mins} minute(s)."
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn record_auth_failure(pool: &SqlitePool, now: DateTime<Utc>) {
+    let mut state = load_lockout(pool).await;
+    state.failures += 1;
+    if state.failures >= MAX_AUTH_FAILURES {
+        state.failures = 0;
+        state.locked_until = Some((now + Duration::minutes(AUTH_LOCKOUT_MINUTES)).to_rfc3339());
+    }
+    save_lockout(pool, &state, now).await;
+}
+
+async fn clear_auth_failures(pool: &SqlitePool, now: DateTime<Utc>) {
+    save_lockout(pool, &AuthLockoutState::default(), now).await;
+}
+
+/// 60-second cooldown between reset-code requests and at most 5 per rolling hour.
+pub async fn enforce_reset_request_limits(
+    pool: &SqlitePool,
+    now: DateTime<Utc>,
+) -> Result<(), String> {
+    let newest: Option<(Option<String>,)> =
+        sqlx::query_as("SELECT MAX(created_at) FROM password_reset_challenges")
+            .fetch_optional(pool)
+            .await
+            .map_err(|e| e.to_string())?;
+    if let Some((Some(ts),)) = newest {
+        if let Ok(dt) = DateTime::parse_from_rfc3339(&ts) {
+            if now < dt.with_timezone(&Utc) + Duration::seconds(RESET_REQUEST_COOLDOWN_SECS) {
+                return Err("Please wait 60 seconds before requesting another code.".to_string());
+            }
+        }
+    }
+    let hour_ago = (now - Duration::hours(1)).to_rfc3339();
+    let (count,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM password_reset_challenges WHERE created_at > ?")
+            .bind(&hour_ago)
+            .fetch_one(pool)
+            .await
+            .map_err(|e| e.to_string())?;
+    if count >= MAX_RESET_REQUESTS_PER_HOUR {
+        return Err(
+            "Too many code requests this hour. Please use your Emergency Recovery Key or try again later."
+                .to_string(),
+        );
+    }
+    Ok(())
+}
 
 pub struct AuthSession(pub Mutex<bool>);
 
@@ -386,6 +476,7 @@ pub async fn login_admin(
     let Some(row) = fetch_admin_row(pool).await? else {
         return Err("No Station Admin account is set up yet.".to_string());
     };
+    check_lockout(pool, now).await?;
     let ident = identifier.trim().to_lowercase();
     let matches_ident = ident == row.username.to_lowercase() || ident == row.email.to_lowercase();
     let now_iso = now.to_rfc3339();
@@ -400,9 +491,11 @@ pub async fn login_admin(
             &now_iso,
         )
         .await;
+        record_auth_failure(pool, now).await;
         return Err("Invalid username/email or password.".to_string());
     }
 
+    clear_auth_failures(pool, now).await;
     session.set_authenticated(true);
     let _ = append_audit_log(
         pool,
@@ -698,6 +791,7 @@ pub async fn request_password_reset_code(
         return Err("No Station Admin account found.".to_string());
     };
     let norm_channel = channel.trim().to_uppercase();
+    enforce_reset_request_limits(pool, now).await?;
 
     match norm_channel.as_str() {
         "EMAIL" => {
@@ -798,15 +892,25 @@ pub async fn reset_password_with_code(
         );
     }
 
-    let candidate_hash = hash_reset_code(code);
-    if candidate_hash != ch.code_hash {
-        let next_attempts = ch.attempts + 1;
-        let _ = sqlx::query("UPDATE password_reset_challenges SET attempts = ? WHERE id = ?")
-            .bind(next_attempts)
-            .bind(ch.id)
-            .execute(pool)
-            .await;
-        if next_attempts >= MAX_RESET_ATTEMPTS {
+    // Count this guess atomically so parallel requests cannot exceed the attempt cap.
+    let bumped = sqlx::query(
+        "UPDATE password_reset_challenges SET attempts = attempts + 1
+         WHERE id = ? AND used = 0 AND attempts < ?",
+    )
+    .bind(ch.id)
+    .bind(MAX_RESET_ATTEMPTS)
+    .execute(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    if bumped.rows_affected() == 0 {
+        return Err(
+            "This verification code has expired or exceeded the maximum attempts. Please request a new code."
+                .to_string(),
+        );
+    }
+
+    if hash_reset_code(code) != ch.code_hash {
+        if ch.attempts + 1 >= MAX_RESET_ATTEMPTS {
             return Err(
                 "Too many incorrect attempts. This verification code has been invalidated."
                     .to_string(),
@@ -818,11 +922,16 @@ pub async fn reset_password_with_code(
     let new_hash = hash_secret_argon2(new_password)?;
     let now_iso = now.to_rfc3339();
 
-    sqlx::query("UPDATE password_reset_challenges SET used = 1 WHERE id = ?")
-        .bind(ch.id)
-        .execute(pool)
-        .await
-        .map_err(|e| e.to_string())?;
+    let consumed = sqlx::query(
+        "UPDATE password_reset_challenges SET used = 1 WHERE id = ? AND used = 0",
+    )
+    .bind(ch.id)
+    .execute(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    if consumed.rows_affected() == 0 {
+        return Err("This verification code was already used. Please request a new code.".to_string());
+    }
 
     sqlx::query("UPDATE station_admin SET password_hash = ?, updated_at = ? WHERE id = 1")
         .bind(&new_hash)
@@ -855,12 +964,15 @@ pub async fn reset_password_with_recovery_key(
     let Some(admin) = fetch_admin_row(pool).await? else {
         return Err("No Station Admin account found.".to_string());
     };
+    check_lockout(pool, now).await?;
     validate_password(new_password)?;
 
     let normalized_input = normalize_recovery_key(recovery_key);
     if !verify_secret_argon2(&normalized_input, &admin.recovery_key_hash) {
+        record_auth_failure(pool, now).await;
         return Err("Invalid Emergency Recovery Key.".to_string());
     }
+    clear_auth_failures(pool, now).await;
 
     let new_password_hash = hash_secret_argon2(new_password)?;
     let rotated_key = generate_recovery_key();
@@ -1158,5 +1270,91 @@ mod tests {
         assert!(
             err.to_lowercase().contains("hardware") || err.to_lowercase().contains("simulator")
         );
+    }
+
+    #[tokio::test]
+    async fn test_login_and_recovery_key_share_failed_attempt_lockout() {
+        let pool = crate::db::init_memory_db().await.unwrap();
+        let session = AuthSession::default();
+        let now = Utc::now();
+        let reg = register_admin(
+            &pool,
+            &session,
+            RegisterAdminInput {
+                display_name: "FO1 Ramos".into(),
+                username: "ramos".into(),
+                email: "ramos@bfp.gov.ph".into(),
+                mobile_number: "".into(),
+                password: "StationPass#55".into(),
+                smtp: None,
+            },
+            now,
+        )
+        .await
+        .unwrap();
+        session.set_authenticated(false);
+
+        for _ in 0..5 {
+            assert!(login_admin(&pool, &session, "ramos", "wrong-pass", now)
+                .await
+                .is_err());
+        }
+        // Correct password is refused while locked
+        let err = login_admin(&pool, &session, "ramos", "StationPass#55", now)
+            .await
+            .unwrap_err();
+        assert!(err.contains("Too many failed attempts"));
+        // Recovery key path is locked too
+        assert!(reset_password_with_recovery_key(
+            &pool,
+            &session,
+            &reg.recovery_key,
+            "BrandNewPass#1",
+            now,
+        )
+        .await
+        .unwrap_err()
+        .contains("Too many failed attempts"));
+        assert!(!session.is_authenticated());
+        // Lock expires after 15 minutes
+        assert!(login_admin(
+            &pool,
+            &session,
+            "ramos",
+            "StationPass#55",
+            now + Duration::minutes(16)
+        )
+        .await
+        .is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_reset_code_request_cooldown_and_hourly_cap() {
+        let pool = crate::db::init_memory_db().await.unwrap();
+        let now = Utc::now();
+        assert!(enforce_reset_request_limits(&pool, now).await.is_ok());
+
+        create_reset_challenge_internal(&pool, "EMAIL", now)
+            .await
+            .unwrap();
+        assert!(enforce_reset_request_limits(&pool, now + Duration::seconds(30))
+            .await
+            .is_err());
+        assert!(enforce_reset_request_limits(&pool, now + Duration::seconds(61))
+            .await
+            .is_ok());
+
+        for i in 1..5 {
+            create_reset_challenge_internal(&pool, "EMAIL", now + Duration::minutes(i * 2))
+                .await
+                .unwrap();
+        }
+        // 5 requests inside the hour -> capped even after the 60s cooldown
+        assert!(enforce_reset_request_limits(&pool, now + Duration::minutes(15))
+            .await
+            .is_err());
+        assert!(enforce_reset_request_limits(&pool, now + Duration::minutes(75))
+            .await
+            .is_ok());
     }
 }
