@@ -461,21 +461,22 @@ mod tests {
     }
 
     #[test]
-    fn test_version_0_2_0_installer_branding_and_terms_and_conditions() {
+    fn test_version_installer_branding_and_terms_and_conditions() {
         let manifest_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.2.0");
+        let expected_version = env!("CARGO_PKG_VERSION");
+        assert_eq!(expected_version, "0.2.1");
 
         let pkg_json: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(manifest_dir.join("../package.json")).unwrap(),
         )
         .unwrap();
-        assert_eq!(pkg_json["version"].as_str(), Some("0.2.0"));
+        assert_eq!(pkg_json["version"].as_str(), Some(expected_version));
 
         let tauri_conf: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(manifest_dir.join("tauri.conf.json")).unwrap(),
         )
         .unwrap();
-        assert_eq!(tauri_conf["version"].as_str(), Some("0.2.0"));
+        assert_eq!(tauri_conf["version"].as_str(), Some(expected_version));
 
         let bundle = &tauri_conf["bundle"];
         assert_eq!(bundle["publisher"].as_str(), Some("Absos"));

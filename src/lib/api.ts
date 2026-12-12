@@ -26,7 +26,7 @@ import {
   UpdateCheckResult,
 } from "../types";
 
-export const APP_VERSION = "0.2.0";
+export const APP_VERSION = "0.2.1";
 const DEFAULT_TODAY = "2026-11-25";
 
 const DEFAULT_SMS_TEMPLATE =
