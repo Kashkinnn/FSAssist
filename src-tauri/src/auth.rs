@@ -801,20 +801,12 @@ pub async fn reset_password_with_code(
     let candidate_hash = hash_reset_code(code);
     if candidate_hash != ch.code_hash {
         let next_attempts = ch.attempts + 1;
-        let mark_used = if next_attempts >= MAX_RESET_ATTEMPTS {
-            1
-        } else {
-            0
-        };
-        let _ = sqlx::query(
-            "UPDATE password_reset_challenges SET attempts = ?, used = ? WHERE id = ?",
-        )
-        .bind(next_attempts)
-        .bind(mark_used)
-        .bind(ch.id)
-        .execute(pool)
-        .await;
-        if mark_used == 1 {
+        let _ = sqlx::query("UPDATE password_reset_challenges SET attempts = ? WHERE id = ?")
+            .bind(next_attempts)
+            .bind(ch.id)
+            .execute(pool)
+            .await;
+        if next_attempts >= MAX_RESET_ATTEMPTS {
             return Err(
                 "Too many incorrect attempts. This verification code has been invalidated."
                     .to_string(),

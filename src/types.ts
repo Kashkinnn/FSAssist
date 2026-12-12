@@ -204,3 +204,84 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
+export interface AdminProfile {
+  display_name: string;
+  username: string;
+  email: string;
+  mobile_number: string;
+  masked_email: string;
+  masked_mobile: string;
+}
+
+export interface AuthStatus {
+  has_admin: boolean;
+  is_authenticated: boolean;
+  admin: AdminProfile | null;
+  smtp_configured: boolean;
+  sms_hardware_ready: boolean;
+}
+
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  username: string;
+  from_name: string;
+  has_password: boolean;
+}
+
+export interface SmtpConfigInput {
+  host: string;
+  port: number;
+  username: string;
+  app_password: string;
+  from_name: string;
+}
+
+export interface RegisterAdminInput {
+  display_name: string;
+  username: string;
+  email: string;
+  mobile_number: string;
+  password: string;
+  smtp?: SmtpConfigInput | null;
+}
+
+export interface RegisterAdminResult {
+  status: AuthStatus;
+  recovery_key: string;
+}
+
+export interface UpdateAdminProfileInput {
+  display_name: string;
+  username: string;
+  email: string;
+  mobile_number: string;
+}
+
+export interface ExportSaveResult {
+  cancelled: boolean;
+  count: number;
+  path: string | null;
+}
+
+export interface UpdateCheckResult {
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+  release_title: string;
+  release_notes: string;
+  published_at: string;
+  asset_name: string | null;
+  asset_url: string | null;
+  asset_size: number | null;
+  checksum_url: string | null;
+  html_url: string;
+}
+
+export interface UpdateProgressPayload {
+  downloaded_bytes: number;
+  total_bytes: number | null;
+  percent: number | null;
+}
+
+

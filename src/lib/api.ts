@@ -1,27 +1,37 @@
 import {
+  AdminProfile,
   AuditLogEntry,
+  AuthStatus,
   BatchSmsResult,
   ClientFilter,
   ClientInput,
   ClientRecord,
   ColumnMapping,
   DuplicateStrategy,
+  ExportSaveResult,
   ExpiryBucket,
   ImportPreview,
   ImportSummary,
+  RegisterAdminInput,
+  RegisterAdminResult,
   RenewClientInput,
   RenewalHistoryEntry,
   SmsConfig,
   SmsLogEntry,
+  SmtpConfig,
+  SmtpConfigInput,
   SubscriptionStatus,
+  UpdateAdminProfileInput,
+  UpdateCheckResult,
 } from "../types";
 
+export const APP_VERSION = "0.2.0";
 const DEFAULT_TODAY = "2026-11-25";
 
 const DEFAULT_SMS_TEMPLATE =
   "BFP REMINDER: Good day {owner_name}, your Fire Safety Inspection Certificate ({fsic_number}) for {business_name} will expire on {expiration_date} ({countdown}). Please visit the Fire Station to process your renewal. Thank you.";
 
-function isTauriRuntime(): boolean {
+export function isTauriRuntime(): boolean {
   return (
     typeof window !== "undefined" &&
     Boolean((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__)
@@ -132,7 +142,31 @@ export function calculateCountdownBadge(
   };
 }
 
-// Local storage / memory store when running in browser or Vitest
+interface MockAdminAccount {
+  display_name: string;
+  username: string;
+  email: string;
+  mobile_number: string;
+  password: string;
+  recovery_key_normalized: string;
+}
+
+interface MockResetChallenge {
+  channel: string;
+  code: string;
+  expires_at_ms: number;
+  attempts: number;
+  used: boolean;
+}
+
+interface MockStoredSmtp {
+  host: string;
+  port: number;
+  username: string;
+  app_password: string;
+  from_name: string;
+}
+
 interface LocalStoreState {
   nextId: number;
   clients: ClientRecord[];
@@ -142,6 +176,35 @@ interface LocalStoreState {
   smsConfig: SmsConfig;
   subscription: SubscriptionStatus;
   stationLocation: string;
+  admin: MockAdminAccount | null;
+  isAuthenticated: boolean;
+  smtp: MockStoredSmtp;
+  challenges: MockResetChallenge[];
+}
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.trim().split("@");
+  if (!local || !domain) return "***";
+  return `${local.slice(0, 2)}***@${domain}`;
+}
+
+function maskMobile(mobile: string): string {
+  const digits = mobile.replace(/[^0-9+]/g, "");
+  if (digits.length < 7) return "";
+  return `${digits.slice(0, 4)}***${digits.slice(-4)}`;
+}
+
+function normalizeRecoveryKey(raw: string): string {
+  return raw.replace(/\s+/g, "").toUpperCase();
+}
+
+function generateMockRecoveryKey(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const seg = () =>
+    Array.from({ length: 4 }, () =>
+      chars[Math.floor(Math.random() * chars.length)]
+    ).join("");
+  return `FSA-REC-${seg()}-${seg()}-${seg()}`;
 }
 
 function buildInitialClients(): ClientRecord[] {
@@ -266,7 +329,8 @@ function buildInitialClients(): ClientRecord[] {
   });
 }
 
-function createFreshStore(): LocalStoreState {
+function createFreshStore(opts?: { unauthenticated?: boolean }): LocalStoreState {
+  const unauth = opts?.unauthenticated ?? false;
   return {
     nextId: 6,
     clients: buildInitialClients(),
@@ -311,11 +375,62 @@ function createFreshStore(): LocalStoreState {
         return "Local Fire Station";
       }
     })(),
+    admin: unauth
+      ? null
+      : {
+          display_name: "SFO2 Station Admin",
+          username: "admin",
+          email: "admin@bfp.local",
+          mobile_number: "09175550100",
+          password: "StationAdmin#2026",
+          recovery_key_normalized: "FSA-REC-DEMO-0000-0000",
+        },
+    isAuthenticated: !unauth,
+    smtp: {
+      host: "smtp.gmail.com",
+      port: 587,
+      username: "",
+      app_password: "",
+      from_name: "FSAssist Local Security",
+    },
+    challenges: [],
   };
 }
 
-let mockStore: LocalStoreState = createFreshStore();
+// In a live browser tab (outside Vitest), start unauthenticated so first-run setup & login work identically to desktop
+const isVitestEnv =
+  typeof process !== "undefined" && Boolean(process.env?.VITEST);
+let mockStore: LocalStoreState = createFreshStore({
+  unauthenticated: !isVitestEnv,
+});
 const listeners = new Set<() => void>();
+
+type SaveDialogResolver = (
+  defaultFileName: string,
+  extension: string
+) => Promise<string | null>;
+
+let mockSaveDialogResolver: SaveDialogResolver | null = null;
+let mockFilePickerResolver: (() => Promise<string | null>) | null = null;
+let mockUpdateCheckResponse: UpdateCheckResult | null = null;
+
+export function setMockSaveDialogResolver(
+  resolver: SaveDialogResolver | null
+): void {
+  mockSaveDialogResolver = resolver;
+}
+
+export function setMockFilePickerResolver(
+  resolver: (() => Promise<string | null>) | null
+): void {
+  mockFilePickerResolver = resolver;
+}
+
+export function setMockUpdateCheckResponse(
+  response: UpdateCheckResult | null
+): void {
+  mockUpdateCheckResponse = response;
+}
 
 export function subscribeStateChange(cb: () => void): () => void {
   listeners.add(cb);
@@ -324,6 +439,14 @@ export function subscribeStateChange(cb: () => void): () => void {
 
 function notifyListeners() {
   listeners.forEach((cb) => cb());
+}
+
+function requireMockAuthenticated(): void {
+  if (!mockStore.isAuthenticated || !mockStore.admin) {
+    throw new Error(
+      "Authentication required. Please sign in as Station Admin."
+    );
+  }
 }
 
 function appendAuditLog(
@@ -342,16 +465,445 @@ function appendAuditLog(
   });
 }
 
+export function resetMockBackendState(opts?: { unauthenticated?: boolean }) {
+  mockStore = createFreshStore(opts);
+  mockSaveDialogResolver = null;
+  mockFilePickerResolver = null;
+  mockUpdateCheckResponse = null;
+  notifyListeners();
+}
+
+function buildMockAuthStatus(): AuthStatus {
+  const admin = mockStore.admin;
+  const isAuth = Boolean(admin && mockStore.isAuthenticated);
+  const profile: AdminProfile | null = admin
+    ? {
+        display_name: admin.display_name,
+        username: admin.username,
+        email: isAuth ? admin.email : "",
+        mobile_number: isAuth ? admin.mobile_number : "",
+        masked_email: maskEmail(admin.email),
+        masked_mobile: maskMobile(admin.mobile_number),
+      }
+    : null;
+  const smtpConfigured = Boolean(
+    mockStore.smtp.host.trim() &&
+      mockStore.smtp.username.trim() &&
+      mockStore.smtp.app_password.trim()
+  );
+  const smsHardwareReady = Boolean(
+    admin?.mobile_number.trim() && mockStore.smsConfig.mode !== "Simulator"
+  );
+  return {
+    has_admin: Boolean(admin),
+    is_authenticated: isAuth,
+    admin: profile,
+    smtp_configured: smtpConfigured,
+    sms_hardware_ready: smsHardwareReady,
+  };
+}
+
+// --- Station Admin Authentication & Password Recovery API ---
+
+export async function getAuthStatus(): Promise<AuthStatus> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<AuthStatus>("cmd_get_auth_status");
+  }
+  return buildMockAuthStatus();
+}
+
+export async function registerAdmin(
+  input: RegisterAdminInput
+): Promise<RegisterAdminResult> {
+  if (isTauriRuntime()) {
+    const res = await tauriInvoke<RegisterAdminResult>("cmd_register_admin", {
+      input,
+    });
+    notifyListeners();
+    return res;
+  }
+  if (mockStore.admin) {
+    throw new Error(
+      "A Station Admin account already exists on this workstation."
+    );
+  }
+  const display_name = input.display_name.trim();
+  if (!display_name) throw new Error("Admin Name / Rank is required.");
+  const username = input.username.trim().toLowerCase();
+  if (username.length < 3) {
+    throw new Error("Username must be at least 3 characters.");
+  }
+  const email = input.email.trim().toLowerCase();
+  if (!email.includes("@")) {
+    throw new Error("Please enter a valid admin email address.");
+  }
+  if (input.password.length < 8) {
+    throw new Error("Password must be at least 8 characters long.");
+  }
+  const recovery_key = generateMockRecoveryKey();
+  mockStore.admin = {
+    display_name,
+    username,
+    email,
+    mobile_number: input.mobile_number.trim(),
+    password: input.password,
+    recovery_key_normalized: normalizeRecoveryKey(recovery_key),
+  };
+  if (input.smtp && (input.smtp.username.trim() || input.smtp.app_password.trim())) {
+    mockStore.smtp = {
+      host: input.smtp.host.trim() || "smtp.gmail.com",
+      port: input.smtp.port || 587,
+      username: input.smtp.username.trim(),
+      app_password: input.smtp.app_password.trim(),
+      from_name: input.smtp.from_name.trim() || "FSAssist Local Security",
+    };
+  }
+  mockStore.isAuthenticated = true;
+  appendAuditLog(
+    "ADMIN_REGISTERED",
+    "AUTH",
+    display_name,
+    `Created local Station Admin account (${username}).`
+  );
+  notifyListeners();
+  return {
+    status: buildMockAuthStatus(),
+    recovery_key,
+  };
+}
+
+export async function loginAdmin(
+  identifier: string,
+  password: string
+): Promise<AuthStatus> {
+  if (isTauriRuntime()) {
+    const res = await tauriInvoke<AuthStatus>("cmd_login_admin", {
+      identifier,
+      password,
+    });
+    notifyListeners();
+    return res;
+  }
+  const admin = mockStore.admin;
+  if (!admin) {
+    throw new Error("No Station Admin account is set up yet.");
+  }
+  const ident = identifier.trim().toLowerCase();
+  const matches =
+    ident === admin.username.toLowerCase() ||
+    ident === admin.email.toLowerCase();
+  if (!matches || password !== admin.password) {
+    appendAuditLog(
+      "AUTH_LOGIN_FAILED",
+      "AUTH",
+      admin.username,
+      "Failed Station Admin sign-in attempt."
+    );
+    throw new Error("Invalid username/email or password.");
+  }
+  mockStore.isAuthenticated = true;
+  appendAuditLog(
+    "AUTH_LOGIN_SUCCESS",
+    "AUTH",
+    admin.display_name,
+    `Signed in as Station Admin (${admin.username}).`
+  );
+  notifyListeners();
+  return buildMockAuthStatus();
+}
+
+export async function logoutAdmin(): Promise<AuthStatus> {
+  if (isTauriRuntime()) {
+    const res = await tauriInvoke<AuthStatus>("cmd_logout_admin");
+    notifyListeners();
+    return res;
+  }
+  mockStore.isAuthenticated = false;
+  appendAuditLog(
+    "AUTH_LOGOUT",
+    "AUTH",
+    "Station Admin",
+    "Locked and signed out of FSAssist session."
+  );
+  notifyListeners();
+  return buildMockAuthStatus();
+}
+
+export async function changeAdminPassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  if (isTauriRuntime()) {
+    await tauriInvoke<void>("cmd_change_admin_password", {
+      currentPassword,
+      newPassword,
+    });
+    notifyListeners();
+    return;
+  }
+  requireMockAuthenticated();
+  if (!mockStore.admin || mockStore.admin.password !== currentPassword) {
+    throw new Error("Current password is incorrect.");
+  }
+  if (newPassword.length < 8) {
+    throw new Error("Password must be at least 8 characters long.");
+  }
+  mockStore.admin.password = newPassword;
+  appendAuditLog(
+    "ADMIN_PASSWORD_CHANGED",
+    "AUTH",
+    mockStore.admin.display_name,
+    "Updated Station Admin password from Settings."
+  );
+  notifyListeners();
+}
+
+export async function updateAdminProfile(
+  input: UpdateAdminProfileInput
+): Promise<AuthStatus> {
+  if (isTauriRuntime()) {
+    const res = await tauriInvoke<AuthStatus>("cmd_update_admin_profile", {
+      input,
+    });
+    notifyListeners();
+    return res;
+  }
+  requireMockAuthenticated();
+  if (!mockStore.admin) throw new Error("No Station Admin account found.");
+  if (!input.display_name.trim()) {
+    throw new Error("Admin Name / Rank is required.");
+  }
+  if (input.username.trim().length < 3) {
+    throw new Error("Username must be at least 3 characters.");
+  }
+  if (!input.email.trim().includes("@")) {
+    throw new Error("Please enter a valid admin email address.");
+  }
+  mockStore.admin = {
+    ...mockStore.admin,
+    display_name: input.display_name.trim(),
+    username: input.username.trim().toLowerCase(),
+    email: input.email.trim().toLowerCase(),
+    mobile_number: input.mobile_number.trim(),
+  };
+  notifyListeners();
+  return buildMockAuthStatus();
+}
+
+export async function regenerateRecoveryKey(
+  currentPassword: string
+): Promise<string> {
+  if (isTauriRuntime()) {
+    const key = await tauriInvoke<string>("cmd_regenerate_recovery_key", {
+      currentPassword,
+    });
+    notifyListeners();
+    return key;
+  }
+  requireMockAuthenticated();
+  if (!mockStore.admin || mockStore.admin.password !== currentPassword) {
+    throw new Error("Current password is incorrect.");
+  }
+  const newKey = generateMockRecoveryKey();
+  mockStore.admin.recovery_key_normalized = normalizeRecoveryKey(newKey);
+  notifyListeners();
+  return newKey;
+}
+
+export async function getSmtpConfig(): Promise<SmtpConfig> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<SmtpConfig>("cmd_get_smtp_config");
+  }
+  requireMockAuthenticated();
+  return {
+    host: mockStore.smtp.host,
+    port: mockStore.smtp.port,
+    username: mockStore.smtp.username,
+    from_name: mockStore.smtp.from_name,
+    has_password: Boolean(mockStore.smtp.app_password.trim()),
+  };
+}
+
+export async function saveSmtpConfig(
+  input: SmtpConfigInput
+): Promise<SmtpConfig> {
+  if (isTauriRuntime()) {
+    const res = await tauriInvoke<SmtpConfig>("cmd_save_smtp_config", {
+      input,
+    });
+    notifyListeners();
+    return res;
+  }
+  requireMockAuthenticated();
+  mockStore.smtp = {
+    host: input.host.trim() || "smtp.gmail.com",
+    port: input.port || 587,
+    username: input.username.trim(),
+    app_password: input.app_password.trim() || mockStore.smtp.app_password,
+    from_name: input.from_name.trim() || "FSAssist Local Security",
+  };
+  notifyListeners();
+  return getSmtpConfig();
+}
+
+export async function sendTestSmtpEmail(): Promise<string> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<string>("cmd_send_test_smtp_email");
+  }
+  requireMockAuthenticated();
+  if (
+    !mockStore.smtp.host.trim() ||
+    !mockStore.smtp.username.trim() ||
+    !mockStore.smtp.app_password.trim()
+  ) {
+    throw new Error(
+      "Local SMTP is incomplete. Enter SMTP Host, Sender Email, and App Password first."
+    );
+  }
+  return `Test email sent to ${mockStore.admin?.email || "admin"}.`;
+}
+
+export function createMockResetCodeForTesting(
+  channel: "EMAIL" | "SMS"
+): string {
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  for (const c of mockStore.challenges) {
+    if (c.channel === channel) c.used = true;
+  }
+  mockStore.challenges.push({
+    channel,
+    code,
+    expires_at_ms: Date.now() + 10 * 60 * 1000,
+    attempts: 0,
+    used: false,
+  });
+  return code;
+}
+
+export async function requestPasswordResetCode(
+  channel: "EMAIL" | "SMS"
+): Promise<string> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<string>("cmd_request_password_reset_code", { channel });
+  }
+  const admin = mockStore.admin;
+  if (!admin) throw new Error("No Station Admin account found.");
+  if (channel === "EMAIL") {
+    if (
+      !mockStore.smtp.host.trim() ||
+      !mockStore.smtp.username.trim() ||
+      !mockStore.smtp.app_password.trim()
+    ) {
+      throw new Error(
+        "Local SMTP email is not configured on this station PC. Please use Station SMS Code or your Emergency Recovery Key."
+      );
+    }
+    createMockResetCodeForTesting("EMAIL");
+    return `Sent 6-digit verification code to ${maskEmail(admin.email)}.`;
+  }
+  if (!admin.mobile_number.trim()) {
+    throw new Error(
+      "No Admin mobile number is saved on this account. Please use Email Code or your Emergency Recovery Key."
+    );
+  }
+  if (mockStore.smsConfig.mode === "Simulator") {
+    throw new Error(
+      "No real SMS hardware connected (SMS mode is currently set to Simulator). Connect your station Android phone or USB GSM modem, or reset using Email Code or your Emergency Recovery Key."
+    );
+  }
+  createMockResetCodeForTesting("SMS");
+  return `Sent 6-digit SMS code to ${maskMobile(admin.mobile_number)}.`;
+}
+
+export async function resetPasswordWithCode(
+  channel: "EMAIL" | "SMS",
+  code: string,
+  newPassword: string
+): Promise<AuthStatus> {
+  if (isTauriRuntime()) {
+    const res = await tauriInvoke<AuthStatus>("cmd_reset_password_with_code", {
+      channel,
+      code,
+      newPassword,
+    });
+    notifyListeners();
+    return res;
+  }
+  if (!mockStore.admin) throw new Error("No Station Admin account found.");
+  if (newPassword.length < 8) {
+    throw new Error("Password must be at least 8 characters long.");
+  }
+  const active = [...mockStore.challenges]
+    .reverse()
+    .find((c) => c.channel === channel && !c.used);
+  if (!active) {
+    throw new Error(
+      "No active verification code found. Please request a new code."
+    );
+  }
+  if (Date.now() > active.expires_at_ms || active.attempts >= 5) {
+    active.used = true;
+    throw new Error(
+      "This verification code has expired or exceeded the maximum attempts. Please request a new code."
+    );
+  }
+  if (code.trim() !== active.code) {
+    active.attempts += 1;
+    if (active.attempts >= 5) {
+      throw new Error(
+        "Too many incorrect attempts. This verification code has been invalidated."
+      );
+    }
+    throw new Error("Invalid 6-digit verification code.");
+  }
+  active.used = true;
+  mockStore.admin.password = newPassword;
+  mockStore.isAuthenticated = true;
+  notifyListeners();
+  return buildMockAuthStatus();
+}
+
+export async function resetPasswordWithRecoveryKey(
+  recoveryKey: string,
+  newPassword: string
+): Promise<RegisterAdminResult> {
+  if (isTauriRuntime()) {
+    const res = await tauriInvoke<RegisterAdminResult>(
+      "cmd_reset_password_with_recovery_key",
+      { recoveryKey, newPassword }
+    );
+    notifyListeners();
+    return res;
+  }
+  if (!mockStore.admin) throw new Error("No Station Admin account found.");
+  if (newPassword.length < 8) {
+    throw new Error("Password must be at least 8 characters long.");
+  }
+  if (
+    normalizeRecoveryKey(recoveryKey) !==
+    mockStore.admin.recovery_key_normalized
+  ) {
+    throw new Error("Invalid Emergency Recovery Key.");
+  }
+  const rotatedKey = generateMockRecoveryKey();
+  mockStore.admin.password = newPassword;
+  mockStore.admin.recovery_key_normalized = normalizeRecoveryKey(rotatedKey);
+  mockStore.isAuthenticated = true;
+  notifyListeners();
+  return {
+    status: buildMockAuthStatus(),
+    recovery_key: rotatedKey,
+  };
+}
+
+// --- Protected Station Registry, SMS, Subscription & Audit API ---
+
 export async function listAuditLogs(): Promise<AuditLogEntry[]> {
   if (isTauriRuntime()) {
     return tauriInvoke<AuditLogEntry[]>("cmd_list_audit_logs");
   }
+  requireMockAuthenticated();
   return [...mockStore.auditLogs];
-}
-
-export function resetMockBackendState() {
-  mockStore = createFreshStore();
-  notifyListeners();
 }
 
 export async function listClients(
@@ -360,6 +912,7 @@ export async function listClients(
   if (isTauriRuntime()) {
     return tauriInvoke<ClientRecord[]>("cmd_list_clients", { filter });
   }
+  requireMockAuthenticated();
   const needle = (filter.search || "").trim().toLowerCase();
   const bucket = (filter.bucket || "").trim().toUpperCase();
   const certType = (filter.certificate_type || "").trim().toUpperCase();
@@ -373,7 +926,9 @@ export async function listClients(
     })
     .filter((rec) => {
       if (certType && certType !== "ALL") {
-        if ((rec.certificate_type || "FSIC_BUSINESS").toUpperCase() !== certType) {
+        if (
+          (rec.certificate_type || "FSIC_BUSINESS").toUpperCase() !== certType
+        ) {
           return false;
         }
       }
@@ -416,6 +971,7 @@ export async function createClient(input: ClientInput): Promise<ClientRecord> {
     notifyListeners();
     return res;
   }
+  requireMockAuthenticated();
   if (!mockStore.subscription.is_pro_active) {
     throw new Error("PRO subscription required to add new clients.");
   }
@@ -473,6 +1029,7 @@ export async function updateClient(
     notifyListeners();
     return res;
   }
+  requireMockAuthenticated();
   if (!mockStore.subscription.is_pro_active) {
     throw new Error("PRO subscription required to edit client records.");
   }
@@ -530,6 +1087,7 @@ export async function deleteClient(id: number): Promise<void> {
     notifyListeners();
     return;
   }
+  requireMockAuthenticated();
   const target = mockStore.clients.find((c) => c.id === id);
   mockStore.clients = mockStore.clients.filter((c) => c.id !== id);
   if (target) {
@@ -555,8 +1113,11 @@ export async function renewClient(
     notifyListeners();
     return res;
   }
+  requireMockAuthenticated();
   if (!mockStore.subscription.is_pro_active) {
-    throw new Error("PRO subscription required to edit or renew client records.");
+    throw new Error(
+      "PRO subscription required to edit or renew client records."
+    );
   }
   const idx = mockStore.clients.findIndex((c) => c.id === id);
   if (idx === -1) throw new Error(`Client not found: ${id}`);
@@ -613,6 +1174,7 @@ export async function getRenewalHistory(
       clientId,
     });
   }
+  requireMockAuthenticated();
   return mockStore.history.filter((h) => h.client_id === clientId);
 }
 
@@ -622,6 +1184,7 @@ export async function seedDemoClients(): Promise<number> {
     notifyListeners();
     return res;
   }
+  requireMockAuthenticated();
   mockStore.clients = buildInitialClients();
   notifyListeners();
   return mockStore.clients.length;
@@ -631,6 +1194,7 @@ export async function getSubscriptionStatus(): Promise<SubscriptionStatus> {
   if (isTauriRuntime()) {
     return tauriInvoke<SubscriptionStatus>("cmd_get_subscription_status");
   }
+  requireMockAuthenticated();
   return { ...mockStore.subscription };
 }
 
@@ -645,6 +1209,7 @@ export async function activateLicenseKey(
     notifyListeners();
     return res;
   }
+  requireMockAuthenticated();
   const trimmed = licenseKey.trim();
   if (!trimmed.startsWith("FSA-PRO-") || !trimmed.includes(".")) {
     throw new Error("Invalid license key format. Must start with FSA-PRO-");
@@ -675,6 +1240,7 @@ export async function activateDemoProLicense(
     notifyListeners();
     return res;
   }
+  requireMockAuthenticated();
   if (mockStore.subscription.trial_used) {
     throw new Error(
       "The 30-day free trial has already been used on this station and cannot be activated again."
@@ -705,6 +1271,7 @@ export async function getSmsConfig(): Promise<SmsConfig> {
   if (isTauriRuntime()) {
     return tauriInvoke<SmsConfig>("cmd_get_sms_config");
   }
+  requireMockAuthenticated();
   return { ...mockStore.smsConfig };
 }
 
@@ -714,6 +1281,7 @@ export async function saveSmsConfig(config: SmsConfig): Promise<SmsConfig> {
     notifyListeners();
     return res;
   }
+  requireMockAuthenticated();
   mockStore.smsConfig = { ...config };
   notifyListeners();
   return { ...mockStore.smsConfig };
@@ -756,6 +1324,7 @@ export async function getDue30dClients(): Promise<ClientRecord[]> {
   if (isTauriRuntime()) {
     return tauriInvoke<ClientRecord[]>("cmd_get_due_30d_clients");
   }
+  requireMockAuthenticated();
   return mockStore.clients.filter(
     (c) =>
       c.expiry_bucket === "ExpiringSoon30d" && c.reminder_status !== "SENT_30D"
@@ -774,6 +1343,7 @@ export async function sendSingleSms(
     notifyListeners();
     return res;
   }
+  requireMockAuthenticated();
   if (!mockStore.subscription.is_pro_active) {
     throw new Error("PRO subscription required to send SMS reminders.");
   }
@@ -824,6 +1394,7 @@ export async function sendBatchSms(
     notifyListeners();
     return res;
   }
+  requireMockAuthenticated();
   if (!mockStore.subscription.is_pro_active) {
     throw new Error("PRO subscription required to run batch Auto-Texting.");
   }
@@ -858,7 +1429,33 @@ export async function listSmsLogs(): Promise<SmsLogEntry[]> {
   if (isTauriRuntime()) {
     return tauriInvoke<SmsLogEntry[]>("cmd_list_sms_logs");
   }
+  requireMockAuthenticated();
   return [...mockStore.smsLogs];
+}
+
+// --- Excel / CSV Import & Save-As Dialog Export API ---
+
+export async function pickSpreadsheetFile(): Promise<string | null> {
+  if (isTauriRuntime()) {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const picked = await open({
+      title: "Select Station Spreadsheet (.xlsx or .csv)",
+      multiple: false,
+      directory: false,
+      filters: [
+        {
+          name: "Excel & CSV Spreadsheets",
+          extensions: ["xlsx", "xls", "csv"],
+        },
+      ],
+    });
+    if (!picked) return null;
+    return Array.isArray(picked) ? picked[0] || null : picked;
+  }
+  if (mockFilePickerResolver) {
+    return mockFilePickerResolver();
+  }
+  return null;
 }
 
 export async function previewSpreadsheet(
@@ -869,6 +1466,7 @@ export async function previewSpreadsheet(
       path: pathOrContent,
     });
   }
+  requireMockAuthenticated();
   const lines = pathOrContent
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -925,6 +1523,7 @@ export async function importSpreadsheet(
     notifyListeners();
     return res;
   }
+  requireMockAuthenticated();
   if (!mockStore.subscription.is_pro_active) {
     throw new Error("PRO subscription required to import spreadsheets.");
   }
@@ -948,7 +1547,8 @@ export async function importSpreadsheet(
       (c) => c.id_number.toLowerCase() === id_number.toLowerCase()
     );
     const input: ClientInput = {
-      record_number: getCol(r, mapping.record_number) || `#0${mockStore.nextId}`,
+      record_number:
+        getCol(r, mapping.record_number) || `#0${mockStore.nextId}`,
       id_number,
       business_name,
       owner_name: getCol(r, mapping.owner_name),
@@ -976,27 +1576,271 @@ export async function importSpreadsheet(
   return { imported_new, updated_existing, skipped_duplicates, errors: [] };
 }
 
+function buildCsvString(records: ClientRecord[]): string {
+  const headers = [
+    "Number",
+    "ID Number",
+    "Certificate Type",
+    "Business Name",
+    "Occupancy Type",
+    "Address",
+    "Name of Owner/Representative",
+    "Mobile Number",
+    "IO Date Issued",
+    "Notice of FSI",
+    "Inspection Team",
+    "FSIC Number",
+    "FSIC Date Issued",
+    "Expiration Date",
+    "Countdown",
+    "Reminder Status",
+    "Notes",
+  ];
+  const esc = (v: string) => {
+    if (/[",\n\r]/.test(v)) {
+      return `"${v.replace(/"/g, '""')}"`;
+    }
+    return v;
+  };
+  const rows = records.map((r) =>
+    [
+      r.record_number,
+      r.id_number,
+      r.certificate_type || "FSIC_BUSINESS",
+      r.business_name,
+      r.occupancy_type || "Business",
+      r.address || "",
+      r.owner_name,
+      r.mobile_number,
+      r.io_date_issued || "",
+      r.notice_of_fsi,
+      r.inspection_team,
+      r.fsic_number,
+      r.fsic_date_issued || "",
+      r.expiration_date || "",
+      r.countdown_badge,
+      r.reminder_status,
+      r.notes || "",
+    ]
+      .map((cell) => esc(String(cell)))
+      .join(",")
+  );
+  return [headers.join(","), ...rows].join("\r\n");
+}
+
+function triggerBrowserBlobDownload(
+  content: string,
+  fileName: string,
+  mimeType: string
+): void {
+  if (typeof document === "undefined" || typeof URL === "undefined") return;
+  if (typeof URL.createObjectURL !== "function") return;
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 export async function exportClientsCsv(
-  path: string = "BFP_FSAssist_Export.csv",
+  path: string = "FSAssist_Records.csv",
   filter?: ClientFilter
 ): Promise<number> {
   if (isTauriRuntime()) {
     return tauriInvoke<number>("cmd_export_csv", { path, filter });
   }
+  requireMockAuthenticated();
   const records = await listClients(filter || {});
   return records.length;
 }
 
 export async function exportClientsXlsx(
-  path: string = "BFP_FSIC_Report.xlsx",
+  path: string = "FSAssist_Report.xlsx",
   filter?: ClientFilter
 ): Promise<number> {
   if (isTauriRuntime()) {
     return tauriInvoke<number>("cmd_export_xlsx", { path, filter });
   }
+  requireMockAuthenticated();
   const records = await listClients(filter || {});
   return records.length;
 }
+
+export async function promptAndExportCsv(
+  filter?: ClientFilter
+): Promise<ExportSaveResult> {
+  const dateTag = new Date().toISOString().slice(0, 10);
+  const defaultName = `FSAssist_Records_${dateTag}.csv`;
+
+  if (isTauriRuntime()) {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const selectedPath = await save({
+      title: "Save FSAssist CSV Export",
+      defaultPath: defaultName,
+      filters: [{ name: "CSV Spreadsheet (.csv)", extensions: ["csv"] }],
+    });
+    if (!selectedPath) {
+      return { cancelled: true, count: 0, path: null };
+    }
+    const finalPath = selectedPath.toLowerCase().endsWith(".csv")
+      ? selectedPath
+      : `${selectedPath}.csv`;
+    const count = await tauriInvoke<number>("cmd_export_csv", {
+      path: finalPath,
+      filter,
+    });
+    notifyListeners();
+    return { cancelled: false, count, path: finalPath };
+  }
+
+  requireMockAuthenticated();
+  const records = await listClients(filter || {});
+
+  if (mockSaveDialogResolver) {
+    const target = await mockSaveDialogResolver(defaultName, "csv");
+    if (!target) return { cancelled: true, count: 0, path: null };
+    appendAuditLog(
+      "EXPORT_CSV",
+      "EXPORT",
+      "CSV Export",
+      `Exported ${records.length} record(s) to ${target}.`
+    );
+    notifyListeners();
+    return { cancelled: false, count: records.length, path: target };
+  }
+
+  const win = typeof window !== "undefined" ? (window as unknown as Record<string, unknown>) : {};
+  if (typeof win.showSaveFilePicker === "function") {
+    try {
+      const handle = await (
+        win.showSaveFilePicker as (opts: unknown) => Promise<{
+          name: string;
+          createWritable: () => Promise<{
+            write: (data: string) => Promise<void>;
+            close: () => Promise<void>;
+          }>;
+        }>
+      )({
+        suggestedName: defaultName,
+        types: [
+          {
+            description: "CSV Spreadsheet",
+            accept: { "text/csv": [".csv"] },
+          },
+        ],
+      });
+      const writable = await handle.createWritable();
+      await writable.write(buildCsvString(records));
+      await writable.close();
+      return { cancelled: false, count: records.length, path: handle.name };
+    } catch {
+      return { cancelled: true, count: 0, path: null };
+    }
+  }
+
+  triggerBrowserBlobDownload(
+    buildCsvString(records),
+    defaultName,
+    "text/csv;charset=utf-8;"
+  );
+  return { cancelled: false, count: records.length, path: defaultName };
+}
+
+export async function promptAndExportXlsx(
+  filter?: ClientFilter
+): Promise<ExportSaveResult> {
+  const dateTag = new Date().toISOString().slice(0, 10);
+  const defaultName = `FSAssist_Report_${dateTag}.xlsx`;
+
+  if (isTauriRuntime()) {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const selectedPath = await save({
+      title: "Save FSAssist Excel (.xlsx) Report",
+      defaultPath: defaultName,
+      filters: [{ name: "Excel Workbook (.xlsx)", extensions: ["xlsx"] }],
+    });
+    if (!selectedPath) {
+      return { cancelled: true, count: 0, path: null };
+    }
+    const finalPath = selectedPath.toLowerCase().endsWith(".xlsx")
+      ? selectedPath
+      : `${selectedPath}.xlsx`;
+    const count = await tauriInvoke<number>("cmd_export_xlsx", {
+      path: finalPath,
+      filter,
+    });
+    notifyListeners();
+    return { cancelled: false, count, path: finalPath };
+  }
+
+  requireMockAuthenticated();
+  const records = await listClients(filter || {});
+
+  if (mockSaveDialogResolver) {
+    const target = await mockSaveDialogResolver(defaultName, "xlsx");
+    if (!target) return { cancelled: true, count: 0, path: null };
+    appendAuditLog(
+      "EXPORT_XLSX",
+      "EXPORT",
+      "Excel (.xlsx) Export",
+      `Exported ${records.length} record(s) to ${target}.`
+    );
+    notifyListeners();
+    return { cancelled: false, count: records.length, path: target };
+  }
+
+  triggerBrowserBlobDownload(
+    buildCsvString(records),
+    defaultName,
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  );
+  return { cancelled: false, count: records.length, path: defaultName };
+}
+
+export async function saveRecoveryKeyFile(
+  recoveryKey: string
+): Promise<string | null> {
+  const defaultName = "FSAssist_Emergency_Recovery_Key.txt";
+  const content = [
+    "FSAssist Station Admin — Emergency Recovery Key",
+    "===============================================",
+    "",
+    `Recovery Key: ${recoveryKey}`,
+    "",
+    "Keep this file in a safe place (e.g., a station flash drive or printed folder).",
+    "You can use this key on the FSAssist Sign-In screen under Forgot Password -> Recovery Key.",
+    "Copyright (c) 2026 Absos. All rights reserved.",
+    "",
+  ].join("\r\n");
+
+  if (isTauriRuntime()) {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const selectedPath = await save({
+      title: "Save Emergency Recovery Key",
+      defaultPath: defaultName,
+      filters: [{ name: "Text File (.txt)", extensions: ["txt"] }],
+    });
+    if (!selectedPath) return null;
+    await tauriInvoke<void>("cmd_save_text_file", {
+      path: selectedPath,
+      content,
+    });
+    return selectedPath;
+  }
+
+  if (mockSaveDialogResolver) {
+    return mockSaveDialogResolver(defaultName, "txt");
+  }
+
+  triggerBrowserBlobDownload(content, defaultName, "text/plain;charset=utf-8;");
+  return defaultName;
+}
+
+// --- Station Settings & GitHub Auto-Updater API ---
 
 export async function getStationLocation(): Promise<string> {
   if (isTauriRuntime()) {
@@ -1013,6 +1857,7 @@ export async function saveStationLocation(location: string): Promise<string> {
     notifyListeners();
     return saved;
   }
+  requireMockAuthenticated();
   const cleaned = location.trim() || "Local Fire Station";
   mockStore.stationLocation = cleaned;
   try {
@@ -1030,4 +1875,100 @@ export async function saveStationLocation(location: string): Promise<string> {
   return cleaned;
 }
 
+export async function checkGithubUpdate(): Promise<UpdateCheckResult> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<UpdateCheckResult>("cmd_check_github_update");
+  }
+  if (mockUpdateCheckResponse) {
+    return { ...mockUpdateCheckResponse };
+  }
+  if (typeof fetch === "function" && !isVitestEnv) {
+    try {
+      const resp = await fetch(
+        "https://api.github.com/repos/Kashkinnn/FSAssist/releases/latest",
+        { headers: { Accept: "application/vnd.github+json" } }
+      );
+      if (resp.ok) {
+        const data = (await resp.json()) as {
+          tag_name?: string;
+          name?: string;
+          body?: string;
+          published_at?: string;
+          html_url?: string;
+          assets?: Array<{
+            name: string;
+            browser_download_url: string;
+            size: number;
+          }>;
+        };
+        const latest = (data.tag_name || APP_VERSION).replace(/^[vV]/, "");
+        const parse = (v: string) =>
+          v
+            .split("-")[0]
+            .split(".")
+            .map((n) => Number(n) || 0);
+        const [cMaj, cMin, cPat] = parse(APP_VERSION);
+        const [lMaj, lMin, lPat] = parse(latest);
+        const isNewer =
+          lMaj > cMaj ||
+          (lMaj === cMaj && lMin > cMin) ||
+          (lMaj === cMaj && lMin === cMin && lPat > cPat);
+        const exeAsset =
+          data.assets?.find((a) => a.name.toLowerCase().endsWith("-setup.exe")) ||
+          data.assets?.[0] ||
+          null;
+        return {
+          current_version: APP_VERSION,
+          latest_version: latest,
+          update_available: isNewer,
+          release_title: data.name || `FSAssist v${latest}`,
+          release_notes: data.body || "",
+          published_at: data.published_at || "",
+          asset_name: exeAsset?.name || null,
+          asset_url: exeAsset?.browser_download_url || null,
+          asset_size: exeAsset?.size || null,
+          checksum_url: null,
+          html_url:
+            data.html_url ||
+            "https://github.com/Kashkinnn/FSAssist/releases",
+        };
+      }
+    } catch {
+      // fall through to offline/up-to-date default
+    }
+  }
+  return {
+    current_version: APP_VERSION,
+    latest_version: APP_VERSION,
+    update_available: false,
+    release_title: `FSAssist v${APP_VERSION}`,
+    release_notes: "You are running the latest version of FSAssist.",
+    published_at: "",
+    asset_name: null,
+    asset_url: null,
+    asset_size: null,
+    checksum_url: null,
+    html_url: "https://github.com/Kashkinnn/FSAssist/releases",
+  };
+}
 
+export async function downloadAndInstallUpdate(
+  info: UpdateCheckResult
+): Promise<string> {
+  if (!info.asset_url || !info.asset_name) {
+    throw new Error(
+      "No compatible installer asset is attached to this GitHub Release."
+    );
+  }
+  if (isTauriRuntime()) {
+    return tauriInvoke<string>("cmd_download_and_install_update", {
+      assetUrl: info.asset_url,
+      assetName: info.asset_name,
+      checksumUrl: info.checksum_url,
+    });
+  }
+  if (typeof window !== "undefined") {
+    window.open(info.asset_url, "_blank", "noopener,noreferrer");
+  }
+  return info.asset_name;
+}
