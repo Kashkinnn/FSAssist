@@ -20,10 +20,12 @@ import {
   changeAdminPassword,
   getAuthStatus,
   getSmtpConfig,
+  getStationExportMeta,
   getStationLocation,
   regenerateRecoveryKey,
   saveRecoveryKeyFile,
   saveSmtpConfig,
+  saveStationExportMeta,
   saveStationLocation,
   seedDemoClients,
   sendTestSmtpEmail,
@@ -42,6 +44,8 @@ export function SettingsPage({
 }) {
   const { pushToast } = useToast();
   const [stationLocation, setStationLocation] = useState("");
+  const [stationProvince, setStationProvince] = useState("");
+  const [stationMunicipality, setStationMunicipality] = useState("");
 
   // Admin Profile state
   const [displayName, setDisplayName] = useState("");
@@ -72,6 +76,10 @@ export function SettingsPage({
 
   useEffect(() => {
     getStationLocation().then(setStationLocation);
+    getStationExportMeta().then((m) => {
+      setStationProvince(m.province);
+      setStationMunicipality(m.municipality);
+    });
     getAuthStatus().then((st) => {
       if (st.admin) {
         setDisplayName(st.admin.display_name);
@@ -93,7 +101,13 @@ export function SettingsPage({
     e.preventDefault();
     const saved = await saveStationLocation(stationLocation);
     setStationLocation(saved);
-    pushToast("success", `Updated station title to "FSAssist — ${saved}".`);
+    const savedMeta = await saveStationExportMeta({
+      province: stationProvince,
+      municipality: stationMunicipality || saved,
+    });
+    setStationProvince(savedMeta.province);
+    setStationMunicipality(savedMeta.municipality);
+    pushToast("success", `Updated station identity and Annex export location.`);
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -198,21 +212,48 @@ export function SettingsPage({
             </strong>
             .
           </p>
-          <form
-            onSubmit={handleSaveLocation}
-            className="flex flex-wrap items-center gap-2.5"
-          >
-            <Input
-              aria-label="Station Location"
-              value={stationLocation}
-              onChange={(e) => setStationLocation(e.target.value)}
-              placeholder="e.g. Poblacion Fire Station"
-              className="flex-1"
-            />
-            <Button type="submit">
-              <Save className="h-4 w-4" />
-              <span>Save Name</span>
-            </Button>
+          <form onSubmit={handleSaveLocation} className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-fg">
+                Station Name (Top Bar)
+              </label>
+              <Input
+                aria-label="Station Location"
+                value={stationLocation}
+                onChange={(e) => setStationLocation(e.target.value)}
+                placeholder="e.g. Asturias Fire Station"
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-fg">
+                  Province (Excel Annex A &amp; B)
+                </label>
+                <Input
+                  aria-label="Station Province"
+                  value={stationProvince}
+                  onChange={(e) => setStationProvince(e.target.value)}
+                  placeholder="e.g. CEBU"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-fg">
+                  City / Municipality (Excel Annex A &amp; B)
+                </label>
+                <Input
+                  aria-label="Station City or Municipality"
+                  value={stationMunicipality}
+                  onChange={(e) => setStationMunicipality(e.target.value)}
+                  placeholder="e.g. Asturias"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button type="submit">
+                <Save className="h-4 w-4" />
+                <span>Save Station Identity</span>
+              </Button>
+            </div>
           </form>
         </Card>
 

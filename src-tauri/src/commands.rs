@@ -15,7 +15,7 @@ use crate::db::{
 };
 use crate::excel::{
     export_clients_csv, export_clients_xlsx, import_spreadsheet, preview_spreadsheet,
-    ColumnMapping, DuplicateStrategy, ImportPreview, ImportSummary,
+    ColumnMapping, DuplicateStrategy, ImportPreview, ImportSummary, StationExportMeta,
 };
 use crate::license::{
     activate_license_key, activate_one_time_free_trial, get_subscription_status,
@@ -353,6 +353,73 @@ pub async fn cmd_import_spreadsheet(
     import_spreadsheet(&state.0, &resolved, mapping, strategy, today).await
 }
 
+async fn load_station_export_meta(pool: &SqlitePool) -> StationExportMeta {
+    let province = get_app_state(pool, "station_province")
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let municipality = get_app_state(pool, "station_municipality")
+        .await
+        .ok()
+        .flatten()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| {
+            // Fall back to empty here; caller may fill with station_location below
+            String::new()
+        });
+    let municipality = if municipality.is_empty() {
+        get_app_state(pool, "station_location")
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| "Local Fire Station".to_string())
+    } else {
+        municipality
+    };
+    StationExportMeta {
+        province,
+        municipality,
+    }
+}
+
+#[tauri::command]
+pub async fn cmd_get_station_export_meta(
+    state: State<'_, AppDb>,
+    auth: State<'_, AuthSession>,
+) -> Result<StationExportMeta, String> {
+    auth.require_authenticated()?;
+    Ok(load_station_export_meta(&state.0).await)
+}
+
+#[tauri::command]
+pub async fn cmd_save_station_export_meta(
+    state: State<'_, AppDb>,
+    auth: State<'_, AuthSession>,
+    meta: StationExportMeta,
+) -> Result<StationExportMeta, String> {
+    auth.require_authenticated()?;
+    let now = Utc::now().to_rfc3339();
+    let province = meta.province.trim().to_string();
+    let municipality = meta.municipality.trim().to_string();
+    set_app_state(&state.0, "station_province", &province, &now)
+        .await
+        .map_err(|e| e.to_string())?;
+    set_app_state(&state.0, "station_municipality", &municipality, &now)
+        .await
+        .map_err(|e| e.to_string())?;
+    let _ = append_audit_log(
+        &state.0,
+        "UPDATE_EXPORT_META",
+        "SETTINGS",
+        &format!("{province} / {municipality}"),
+        "Updated Excel Annex A & B Province and City/Municipality.",
+        &now,
+    )
+    .await;
+    Ok(load_station_export_meta(&state.0).await)
+}
+
 #[tauri::command]
 pub async fn cmd_export_csv(
     state: State<'_, AppDb>,
@@ -364,7 +431,8 @@ pub async fn cmd_export_csv(
     let today = Local::now().date_naive();
     require_extension(&path, &["csv"])?;
     let records = list_clients(&state.0, filter.unwrap_or_default(), today).await?;
-    let count = export_clients_csv(&records, &PathBuf::from(&path))?;
+    let meta = load_station_export_meta(&state.0).await;
+    let count = export_clients_csv(&records, &PathBuf::from(&path), &meta)?;
     let _ = append_audit_log(
         &state.0,
         "EXPORT_CSV",
@@ -388,7 +456,8 @@ pub async fn cmd_export_xlsx(
     let today = Local::now().date_naive();
     require_extension(&path, &["xlsx"])?;
     let records = list_clients(&state.0, filter.unwrap_or_default(), today).await?;
-    let count = export_clients_xlsx(&records, &PathBuf::from(&path))?;
+    let meta = load_station_export_meta(&state.0).await;
+    let count = export_clients_xlsx(&records, &PathBuf::from(&path), &meta)?;
     let _ = append_audit_log(
         &state.0,
         "EXPORT_XLSX",

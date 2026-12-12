@@ -168,12 +168,20 @@ export interface ColumnMapping {
   business_name: number | null;
   owner_name: number | null;
   mobile_number: number | null;
+  address?: number | null;
+  occupancy_type?: number | null;
   io_date_issued: number | null;
   notice_of_fsi: number | null;
   inspection_team: number | null;
   fsic_number: number | null;
   fsic_date_issued: number | null;
   expiration_date: number | null;
+  notes?: number | null;
+}
+
+export interface StationExportMeta {
+  province: string;
+  municipality: string;
 }
 
 export type DuplicateStrategy =

@@ -11,17 +11,20 @@ import {
   Badge,
   Button,
   Card,
+  Input,
   Select,
   Textarea,
   useToast,
 } from "../components/ui";
 import {
+  getStationExportMeta,
   getSubscriptionStatus,
   importSpreadsheet,
   pickSpreadsheetFile,
   previewSpreadsheet,
   promptAndExportCsv,
   promptAndExportXlsx,
+  saveStationExportMeta,
   subscribeStateChange,
 } from "../lib/api";
 import {
@@ -48,9 +51,15 @@ export function ExcelPage() {
   const [subscription, setSubscription] = useState<SubscriptionStatus | null>(
     null
   );
+  const [province, setProvince] = useState("");
+  const [municipality, setMunicipality] = useState("");
 
   useEffect(() => {
     getSubscriptionStatus().then(setSubscription);
+    getStationExportMeta().then((m) => {
+      setProvince(m.province);
+      setMunicipality(m.municipality);
+    });
     return subscribeStateChange(() => {
       getSubscriptionStatus().then(setSubscription);
     });
@@ -109,6 +118,7 @@ export function ExcelPage() {
 
   const handleExportCsv = async () => {
     try {
+      await saveStationExportMeta({ province, municipality });
       const res = await promptAndExportCsv();
       if (!res.cancelled && res.path) {
         pushToast(
@@ -123,6 +133,7 @@ export function ExcelPage() {
 
   const handleExportXlsx = async () => {
     try {
+      await saveStationExportMeta({ province, municipality });
       const res = await promptAndExportXlsx();
       if (!res.cancelled && res.path) {
         pushToast(
@@ -236,17 +247,20 @@ export function ExcelPage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
                 {(
                   [
-                    ["record_number", "Record Number"],
+                    ["record_number", "Record Number (NO.)"],
                     ["id_number", "ID Number"],
-                    ["business_name", "Business Name"],
-                    ["owner_name", "Owner / Representative"],
-                    ["mobile_number", "Mobile Number"],
-                    ["io_date_issued", "IO Date Issued"],
+                    ["business_name", "Business Name / Establishment"],
+                    ["address", "Address"],
+                    ["owner_name", "Owner / Contact Person"],
+                    ["mobile_number", "Contact / Mobile Number"],
+                    ["occupancy_type", "Nature / Type of Business"],
+                    ["io_date_issued", "Latest Date of Inspection / IO"],
                     ["notice_of_fsi", "Notice of FSI"],
                     ["inspection_team", "Inspection Team"],
-                    ["fsic_number", "FSIC / FSEC Number"],
-                    ["fsic_date_issued", "FSIC Date Issued"],
+                    ["fsic_number", "Latest FSIC Number"],
+                    ["fsic_date_issued", "Date of FSIC Issued"],
                     ["expiration_date", "Expiration Date"],
+                    ["notes", "Remarks"],
                   ] as [keyof ColumnMapping, string][]
                 ).map(([fieldKey, label]) => (
                   <div key={fieldKey}>
@@ -296,12 +310,45 @@ export function ExcelPage() {
 
         <Card className="space-y-4 p-5">
           <h2 className="font-display text-base font-bold text-fg">
-            2. Export Station Records
+            2. Export Station Records (BFP Annex A &amp; B)
           </h2>
           <p className="text-sm text-muted">
-            Clicking either button opens a Save-As window so you choose the
-            exact folder and file name. Exports are always free and unlocked.
+            Exports follow the official BFP format with{" "}
+            <strong>ANNEX A (FOR LGU)</strong> and{" "}
+            <strong>ANNEX B (FOR FSES OPFM)</strong> sheets. Clicking either
+            button opens a Save-As window so you choose where to save.
           </p>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
+            <div>
+              <label
+                htmlFor="export-province"
+                className="mb-1 block text-xs font-semibold text-fg"
+              >
+                Province (Column B)
+              </label>
+              <Input
+                id="export-province"
+                value={province}
+                onChange={(e) => setProvince(e.target.value)}
+                placeholder="e.g. CEBU"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="export-municipality"
+                className="mb-1 block text-xs font-semibold text-fg"
+              >
+                City / Municipality (Column C)
+              </label>
+              <Input
+                id="export-municipality"
+                value={municipality}
+                onChange={(e) => setMunicipality(e.target.value)}
+                placeholder="e.g. Asturias"
+              />
+            </div>
+          </div>
 
           <div className="space-y-3 pt-1">
             <Button

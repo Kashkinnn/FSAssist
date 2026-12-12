@@ -20,6 +20,7 @@ import {
   SmsLogEntry,
   SmtpConfig,
   SmtpConfigInput,
+  StationExportMeta,
   SubscriptionStatus,
   UpdateAdminProfileInput,
   UpdateCheckResult,
@@ -176,6 +177,8 @@ interface LocalStoreState {
   smsConfig: SmsConfig;
   subscription: SubscriptionStatus;
   stationLocation: string;
+  stationProvince: string;
+  stationMunicipality: string;
   admin: MockAdminAccount | null;
   isAuthenticated: boolean;
   smtp: MockStoredSmtp;
@@ -373,6 +376,20 @@ function createFreshStore(opts?: { unauthenticated?: boolean }): LocalStoreState
         return localStorage.getItem("fsa-station-location") || "Local Fire Station";
       } catch {
         return "Local Fire Station";
+      }
+    })(),
+    stationProvince: (() => {
+      try {
+        return localStorage.getItem("fsa-station-province") || "";
+      } catch {
+        return "";
+      }
+    })(),
+    stationMunicipality: (() => {
+      try {
+        return localStorage.getItem("fsa-station-municipality") || "";
+      } catch {
+        return "";
       }
     })(),
     admin: unauth
@@ -1575,25 +1592,30 @@ export async function importSpreadsheet(
   return { imported_new, updated_existing, skipped_duplicates, errors: [] };
 }
 
-function buildCsvString(records: ClientRecord[]): string {
+function formatMdyDate(iso: string | null | undefined): string {
+  if (!iso || !iso.trim()) return "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!m) return iso.trim();
+  return `${Number(m[2])}/${Number(m[3])}/${Number(m[1])}`;
+}
+
+function buildCsvString(
+  records: ClientRecord[],
+  meta: StationExportMeta
+): string {
   const headers = [
-    "Number",
-    "ID Number",
-    "Certificate Type",
-    "Business Name",
-    "Occupancy Type",
-    "Address",
-    "Name of Owner/Representative",
-    "Mobile Number",
-    "IO Date Issued",
-    "Notice of FSI",
-    "Inspection Team",
-    "FSIC Number",
-    "FSIC Date Issued",
-    "Expiration Date",
-    "Countdown",
-    "Reminder Status",
-    "Notes",
+    "NO.",
+    "PROVINCE",
+    "CITY/MUNICIPALITY",
+    "NAME OF ESTABLISHMENT (REFLECTED ON THE CERTIFICATE)",
+    "ADDRESS",
+    "CONTACT PERSON (CLIENT NAME)",
+    "CONTACT NUMBER",
+    "NATURE/TYPE OF BUSINESS",
+    "LATEST FSIC NUMBER",
+    "DATE OF FSIC ISSUED",
+    "LATEST DATE OF INSPECTION",
+    "REMARKS",
   ];
   const esc = (v: string) => {
     if (/[",\n\r]/.test(v)) {
@@ -1601,24 +1623,19 @@ function buildCsvString(records: ClientRecord[]): string {
     }
     return v;
   };
-  const rows = records.map((r) =>
+  const rows = records.map((r, idx) =>
     [
-      r.record_number,
-      r.id_number,
-      r.certificate_type || "FSIC_BUSINESS",
+      String(idx + 1),
+      meta.province,
+      meta.municipality,
       r.business_name,
-      r.occupancy_type || "Business",
       r.address || "",
       r.owner_name,
       r.mobile_number,
-      r.io_date_issued || "",
-      r.notice_of_fsi,
-      r.inspection_team,
+      r.occupancy_type || "Business",
       r.fsic_number,
-      r.fsic_date_issued || "",
-      r.expiration_date || "",
-      r.countdown_badge,
-      r.reminder_status,
+      formatMdyDate(r.fsic_date_issued),
+      formatMdyDate(r.io_date_issued),
       r.notes || "",
     ]
       .map((cell) => esc(String(cell)))
@@ -1733,7 +1750,8 @@ export async function promptAndExportCsv(
         ],
       });
       const writable = await handle.createWritable();
-      await writable.write(buildCsvString(records));
+      const meta = await getStationExportMeta();
+      await writable.write(buildCsvString(records, meta));
       await writable.close();
       return { cancelled: false, count: records.length, path: handle.name };
     } catch {
@@ -1741,8 +1759,9 @@ export async function promptAndExportCsv(
     }
   }
 
+  const meta = await getStationExportMeta();
   triggerBrowserBlobDownload(
-    buildCsvString(records),
+    buildCsvString(records, meta),
     defaultName,
     "text/csv;charset=utf-8;"
   );
@@ -1792,8 +1811,9 @@ export async function promptAndExportXlsx(
     return { cancelled: false, count: records.length, path: target };
   }
 
+  const meta = await getStationExportMeta();
   triggerBrowserBlobDownload(
-    buildCsvString(records),
+    buildCsvString(records, meta),
     defaultName,
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
   );
@@ -1872,6 +1892,43 @@ export async function saveStationLocation(location: string): Promise<string> {
   );
   notifyListeners();
   return cleaned;
+}
+
+export async function getStationExportMeta(): Promise<StationExportMeta> {
+  if (isTauriRuntime()) {
+    return tauriInvoke<StationExportMeta>("cmd_get_station_export_meta");
+  }
+  return {
+    province: mockStore.stationProvince,
+    municipality: mockStore.stationMunicipality || mockStore.stationLocation,
+  };
+}
+
+export async function saveStationExportMeta(
+  meta: StationExportMeta
+): Promise<StationExportMeta> {
+  if (isTauriRuntime()) {
+    const saved = await tauriInvoke<StationExportMeta>(
+      "cmd_save_station_export_meta",
+      { meta }
+    );
+    notifyListeners();
+    return saved;
+  }
+  requireMockAuthenticated();
+  mockStore.stationProvince = meta.province.trim();
+  mockStore.stationMunicipality = meta.municipality.trim();
+  try {
+    localStorage.setItem("fsa-station-province", mockStore.stationProvince);
+    localStorage.setItem(
+      "fsa-station-municipality",
+      mockStore.stationMunicipality
+    );
+  } catch {
+    // ignore
+  }
+  notifyListeners();
+  return getStationExportMeta();
 }
 
 export async function checkGithubUpdate(): Promise<UpdateCheckResult> {

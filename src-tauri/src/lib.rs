@@ -64,6 +64,8 @@ pub fn run() {
             commands::cmd_list_audit_logs,
             commands::cmd_get_station_location,
             commands::cmd_save_station_location,
+            commands::cmd_get_station_export_meta,
+            commands::cmd_save_station_export_meta,
             commands::cmd_check_github_update,
             commands::cmd_download_and_install_update,
             commands::cmd_save_text_file,

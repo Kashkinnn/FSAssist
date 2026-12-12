@@ -108,7 +108,7 @@ describe("Revamped Workspace, Persistent Left Sidebar & 30-Day Renewal Radar", (
 
     await waitFor(() => {
       expect(screen.getByLabelText(/Business Name/i)).toBeInTheDocument();
-      expect(screen.getByLabelText(/FSIC Date Issued/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/Date of FSIC Issued/i)).toBeInTheDocument();
     });
   });
 
